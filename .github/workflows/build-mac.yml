@@ -1,0 +1,77 @@
+name: Build SlowDreamer for Mac
+
+# Runs only when asked: from the Actions tab, or by pushing a tag that starts
+# with mac-build. The disk image goes on the mac-test prerelease, and also on the
+# release named after the version (e.g. 2.10.88) as SlowDreamer-Mac.dmg when that
+# release exists, so the website's "latest" download link finds it.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["mac-build*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install deps
+        shell: bash -o pipefail -e {0}
+        run: |
+          exec > >(tee install.log) 2>&1
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install --no-deps basic-pitch
+          pip install torch torchaudio demucs
+          python -c "from demucs.pretrained import get_model; get_model('htdemucs')"
+          pip install pyinstaller pillow imageio-ffmpeg
+          pip install --no-deps beat-this rotary-embedding-torch einops soxr
+          python -c "import torch, pathlib; d = pathlib.Path(torch.hub.get_dir()) / 'checkpoints'; d.mkdir(parents=True, exist_ok=True); print(d)" > hubdir.txt
+          curl -sSf -u "7ik4RrBKTS273gp:" -o "$(cat hubdir.txt)/beat_this-final0.ckpt" https://cloud.cp.jku.at/public.php/webdav/final0.ckpt
+          python -c "import hashlib, pathlib; p = pathlib.Path(open('hubdir.txt').read().strip()) / 'beat_this-final0.ckpt'; h = hashlib.sha256(p.read_bytes()).hexdigest(); print(h); assert h == '8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331'"
+      - name: Stamp the build date
+        run: python -c "import datetime; open('src/build_date.txt', 'w').write(datetime.date.today().isoformat())"
+      - name: Build
+        shell: bash -o pipefail -e {0}
+        run: pyinstaller build.spec 2>&1 | tee build.log
+      - name: Check the app works
+        run: |
+          SD_SELFTEST="$PWD/selftest.txt" ./dist/SlowDreamer.app/Contents/MacOS/SlowDreamer || { cat selftest.txt; exit 1; }
+          cat selftest.txt
+      - name: Make the disk image
+        run: |
+          codesign --force --deep --sign - dist/SlowDreamer.app
+          version=$(python -c "exec(open('src/version.py').read()); print(__version__)")
+          echo "DMG=SlowDreamer-$version-mac.dmg" >> "$GITHUB_ENV"
+          hdiutil create -volname SlowDreamer -srcfolder dist/SlowDreamer.app -ov -format UDZO "SlowDreamer-$version-mac.dmg"
+      - name: Save what went wrong
+        if: failure()
+        run: |
+          mkdir -p failure && cp selftest.txt install.log build.log failure/ 2>/dev/null || true
+          tail -c 200000 install.log > failure/install.log 2>/dev/null || true
+          cp -R build/SlowDreamer/warn-SlowDreamer.txt failure/ 2>/dev/null || true
+          git config user.name "Mac build"
+          git config user.email "mac-build@users.noreply.github.com"
+          git checkout --orphan mac-build-failure
+          git rm -rfq --cached . && git add -f failure
+          git commit -qm "Why the Mac build failed (${GITHUB_SHA::7})"
+          git push -f origin mac-build-failure
+      - name: Publish the Mac test build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete mac-test --yes --cleanup-tag || true
+          gh release create mac-test "$DMG" selftest.txt \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "SlowDreamer for Mac (test build)" \
+            --notes "For Macs with Apple chips (M1 or newer). Open $DMG and drag SlowDreamer to Applications. The first time, Control-click it and choose Open, or allow it in System Settings → Privacy & Security, because it isn't signed by Apple yet. Built from ${GITHUB_SHA::7}."
+          version=$(python -c "exec(open('src/version.py').read()); print(__version__)")
+          if gh release view "$version" > /dev/null 2>&1; then
+            cp "$DMG" SlowDreamer-Mac.dmg
+            gh release upload "$version" SlowDreamer-Mac.dmg --clobber
+          fi
