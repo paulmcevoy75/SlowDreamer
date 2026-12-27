@@ -1,0 +1,15 @@
+# Hosting the web version on Netlify (publish this "web" folder).
+# Meta's server doesn't let browsers download the splitter directly, so the site passes it through, unchanged and
+# only when a player asks for it. The weights are never stored on the site.
+[[redirects]]
+  from = "/meta/demucs/*"
+  to = "https://dl.fbaipublicfiles.com/demucs/:splat"
+  status = 200
+  force = true
+
+# Splitting runs fastest with several threads, which browsers only allow with these two headers.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "require-corp"

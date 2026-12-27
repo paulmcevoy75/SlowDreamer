@@ -51,6 +51,22 @@ def tapered(fraction, power):
     return 1.0 - (1.0 - fraction) ** power
 
 
+def tempo_text(value, values=()):
+    """A BPM or % to show: whole numbers, or with decimals when the plan moves by less than one at a time (owner,
+    17 Dec 2026: "the displayed beats should include decimals if they are incrementing in smaller amounts than a whole
+    beat"); two places when the steps are under a tenth."""
+    ordered = sorted({round(float(v), 3) for v in values})
+    gaps = [b - a for a, b in zip(ordered, ordered[1:]) if b - a > 1e-6]
+    smallest = min(gaps) if gaps else 1.0
+    if smallest >= 1 - 1e-6:
+        return f"{value:.0f}"
+    # As few places as show every step exactly (half beats 100.5, quarter beats 100.25); a curve's uneven steps get
+    # one place, or two when they're under a tenth.
+    exact = next((d for d in (1, 2) if all(abs(v * 10 ** d - round(v * 10 ** d)) < 1e-6 for v in ordered + [round(float(value), 3)])), None)
+    places = exact if exact is not None else 2 if smallest < 0.1 - 1e-6 else 1
+    return f"{value:.{places}f}"
+
+
 def plan(settings, loop_seconds):
     """The repeats: [(start minute, end minute, BPM or %)], plus the curve to draw [(minute, value)].
 
@@ -264,7 +280,8 @@ class PlanGraph(_Graph):
         for k in range(levels):
             value = low + (high - low) * k / (levels - 1)
             mark = min(max(y(value) - 8, top - 8), bottom - 16)  # inside the side column, clear of the minutes under it
-            p.drawText(QRectF(0, mark, left - 6, 16), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, f"{value:.0f}")
+            p.drawText(QRectF(0, mark, left - 6, 16), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                       tempo_text(value, [low + (high - low) * j / (levels - 1) for j in range(levels)]))
         step = max(1, math.ceil(end / 6))
         for minute in range(0, int(end) + 1, step):
             p.drawText(QRectF(max(left - 8, x(minute) - 20), bottom + 4, 40, 16), Qt.AlignmentFlag.AlignCenter, f"{minute}m")
@@ -283,7 +300,7 @@ class PlanGraph(_Graph):
             if index == self.now:
                 current = (rect, value)
         if current is not None:
-            self._label_above(p, current[0], f"{current[1]:.0f} {self.unit}", scale=scale, left=left)  # twice as large (owner, 24 Nov)
+            self._label_above(p, current[0], f"{tempo_text(current[1], [r[2] for r in self.repeats])} {self.unit}", scale=scale, left=left)  # twice as large (owner, 24 Nov)
         self.paint_off(p)
 
 
@@ -546,7 +563,13 @@ class RhythmSection(_Section):
         self.repeats.setRange(1, 50)
         self.repeats.setValue(3)
         self.repeats.valueChanged.connect(self.changed)
-        self.step = self._number(round(self.reference * 0.05), 1)
+        # Faster by can be part of a beat, as 0.5 BPM (owner, 17 Dec 2026)
+        self.step = QDoubleSpinBox()
+        self.step.setDecimals(1)
+        self.step.setRange(0.1, 999)
+        self.step.setSingleStep(0.5)
+        self.step.setValue(max(1, round(self.reference * 0.05)))
+        self.step.valueChanged.connect(self.changed)
         self.minutes = QDoubleSpinBox()
         self.minutes.setRange(0.5, 240)
         self.minutes.setValue(DEFAULT_MINUTES)
@@ -656,10 +679,13 @@ class RhythmSection(_Section):
     def _apply(self):
         value = self.plan[self.index][2] if self.mode() != STEADY else self._steady_value()
         self.owner.set_speed(value / self.reference)
-        self.owner.status(f"Trainer: {value:.0f} {self.unit}")
+        self.owner.status(f"Trainer: {self._text(value)} {self.unit}")
         self.graph.now = self.index
         self.graph.update()
         self.owner.update_upcoming()
+
+    def _text(self, value):
+        return tempo_text(value, [r[2] for r in (self.plan or self.graph.repeats or [])])
 
     def _steady_value(self):
         settings = self.settings()
@@ -688,7 +714,7 @@ class RhythmSection(_Section):
             self.graph.update()
             value = self.graph.repeats[index][2]
             self.owner.picked_while_stopped()
-            self.owner.status(f"Trainer: Play or Resume starts at {value:.0f} {self.unit}")
+            self.owner.status(f"Trainer: Play or Resume starts at {self._text(value)} {self.unit}")
 
     def repeat_done(self):
         if self.done or self.held or self.mode() == STEADY:
@@ -696,7 +722,7 @@ class RhythmSection(_Section):
         self.index += 1
         if self.index >= len(self.plan):
             self.index = len(self.plan) - 1
-            self.owner.status(f"Trainer done: {self.plan[-1][2]:.0f} {self.unit}")
+            self.owner.status(f"Trainer done: {self._text(self.plan[-1][2])} {self.unit}")
             self.finish()
             return
         self.elapsed = self.plan[self.index][0]
@@ -715,7 +741,7 @@ class RhythmSection(_Section):
         self.graph.now = self.index
         self.graph.update()
         if self.elapsed >= settings["minutes"]:
-            self.owner.status(f"Trainer: reached {settings['target']:.0f} {self.unit}")
+            self.owner.status(f"Trainer: reached {self._text(settings['target'])} {self.unit}")
             self.finish()
 
 

@@ -1,0 +1,6 @@
+guitar_notes.onnx: SlowDreamer's guitar note finder (a small network made for SlowDreamer, part of SlowDreamer under
+the GPL v3 or later; the same file as the desktop app's src/assets/guitar_notes.onnx).
+
+It was trained on GuitarSet: Q. Xi, R. Bittner, J. Pauwels, X. Ye and J. P. Bello, "GuitarSet: A Dataset for
+Guitar Transcription", ISMIR 2018. GuitarSet is licensed under the Creative Commons Attribution 4.0 International
+licence (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). No recordings from it are included here.

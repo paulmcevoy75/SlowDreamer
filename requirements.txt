@@ -20,3 +20,7 @@ winrt-Windows.Devices.Enumeration; sys_platform == 'win32'
 winrt-Windows.Foundation; sys_platform == 'win32'
 winrt-Windows.Foundation.Collections; sys_platform == 'win32'
 winrt-Windows.Storage.Streams; sys_platform == 'win32'
+# The Split window's helper (the player's own AI key; keys kept in the system's password store)
+anthropic
+openai
+keyring

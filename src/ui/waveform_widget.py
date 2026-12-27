@@ -91,6 +91,7 @@ class WaveformWidget(QWidget):
         self._beats = []
         self._bars = set()
         self.snap_to_beat = False  # Snap to beat (owner, 16 Nov): dragged loops take whole beats
+        self.full_measures = False  # Select full measures (owner, 17 Dec 2026): whole measures from the beat started on
         self.per_bar = 4
         self._unfollowed = []  # stretches where the beat couldn't be followed: pink
         self._kept = []  # stretches where the untouched recording plays over the split parts: green (owner, 9 Dec 2026)
@@ -280,7 +281,7 @@ class WaveformWidget(QWidget):
     # ----- Snap to beat ------------------------------------------------------
     @property
     def snapping(self):
-        return self.snap_to_beat and len(self._beats) >= 2
+        return (self.snap_to_beat or self.full_measures) and len(self._beats) >= 2
 
     def snap_time(self, seconds):
         """The beat nearest to seconds (Snap to beat on), else seconds."""
@@ -290,12 +291,33 @@ class WaveformWidget(QWidget):
         near = [self._beats[k] for k in (i - 1, i) if 0 <= k < len(self._beats)]
         return min(near, key=lambda b: abs(b - seconds))
 
-    def snap_range(self, start, end):
+    def measures_range(self, anchor, pointer):
+        """Select full measures: whole measures counted from the beat nearest where the drag started."""
+        from src.features.measures import full_measures
+        beats = self._beats
+        nearest = lambda t: min((k for k in (bisect.bisect_left(beats, t) - 1, bisect.bisect_left(beats, t)) if 0 <= k < len(beats)),
+                                key=lambda k: abs(beats[k] - t))
+        a = nearest(anchor)
+        inside = max(0, min(len(beats) - 1, bisect.bisect_right(beats, pointer) - 1))
+        if pointer < beats[a]:
+            inside = min(inside, a - 1) if a > 0 else 0
+            a = max(0, a - 1)  # dragging back: the anchor is the beat that ends where the drag started
+        starts = sorted(i for i in self._bars if i < len(beats))
+        first, last = full_measures(len(beats), starts, a, inside, self.per_bar or 4)
+        if last <= first:
+            return None
+        return beats[first], beats[last]
+
+    def snap_range(self, start, end, anchor=None):
         """A dragged stretch on whole beats: from the beat nearest where it started to the beat nearest the pointer
         (owner, 23 Nov: "snap starting with the beat you're hovering over and then be able to drag to new beats"),
         at least one beat long."""
         if not self.snapping:
             return start, end
+        if self.full_measures and anchor is not None:
+            span = self.measures_range(anchor, end if abs(anchor - start) < abs(anchor - end) else start)
+            if span is not None:
+                return span
         beats = self._beats
         nearest = lambda t: min((k for k in (bisect.bisect_left(beats, t) - 1, bisect.bisect_left(beats, t)) if 0 <= k < len(beats)),
                                 key=lambda k: abs(beats[k] - t))
@@ -725,7 +747,7 @@ class WaveformWidget(QWidget):
             painter.drawText(rect.adjusted(0, 4, 0, 0), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
                              "Click where a bar starts (zoom in first if you like)")
         if self._drag_start is not None and self._drag_cur is not None:
-            low, high = self.snap_range(*sorted((self._drag_start, self._drag_cur)))
+            low, high = self.snap_range(*sorted((self._drag_start, self._drag_cur)), anchor=self._drag_start)
             x1 = max(0, self._time_to_x(low))
             x2 = min(rect.width(), self._time_to_x(high))
             if x2 > x1:
@@ -1067,6 +1089,15 @@ class WaveformWidget(QWidget):
         elif self._loop_edge_drag is not None:
             self._auto_scroll(x)
             time = self.snap_time(self._x_to_time(x))
+            if self.full_measures and self.snapping:
+                # Whole measures, counted from the other end (owner, 17 Dec 2026).
+                pointer = self._x_to_time(x)
+                if self._loop_edge_drag == "start":
+                    span = self.measures_range(self._loop_end, pointer)
+                    time = span[0] if span else time
+                else:
+                    span = self.measures_range(self._loop_start, pointer)
+                    time = span[1] if span else time
             if self._loop_edge_drag == "start":
                 self._loop_start = max(self._trim_start, min(time, self._loop_end - 0.05))
             else:
@@ -1201,10 +1232,11 @@ class WaveformWidget(QWidget):
             self.update()
             return
         if self._drag_start is not None and self._drag_cur is not None:
+            anchor = self._drag_start
             start, end = sorted((self._drag_start, self._drag_cur))
             self._drag_start = self._drag_cur = None
             if end - start > 0.05:
-                self.loopDragged.emit(*self.snap_range(start, end))
+                self.loopDragged.emit(*self.snap_range(start, end, anchor=anchor))
             else:
                 self.seeked.emit(end)
             self.update()

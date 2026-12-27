@@ -2,6 +2,12 @@
 
 Suggestions agreed on but **not built yet**. Nothing here is built until it's confirmed.
 
+## Split window: still to do (owner, 17 Dec 2026)
+- The helper fills in only the Split section of the Analyze window (2.10.90); later it could fill in the whole window.
+- The web version of the Analyze window.
+- The web version's Split window and helper (keys would stay in the browser).
+- Whether the helper should also choose quality and times for the Analyze box's split.
+
 ## Microtonal and standard side by side (owner, 28 Nov 2026: "if you analyze in microtonal mode, also do a regular analysis and have an option to go back and forth")
 - Now: Microtonal mode (the opening question's tick, or Advanced) opens the pitch-line view; the usual notes are found only if "Find the notes" was ticked too, and the Microtonal button is hidden in Advanced.
 - Plan: ticking Microtonal mode always ticks Find the notes as well, so both analyses run (the pitch line is quick; the notes take their usual time).
@@ -231,7 +237,7 @@ Split out all varieties of instruments, orchestral ones included, not just vocal
 
 ## Android
 
-Built 6 Nov 2026 (Kotlin, one layout that adapts to phones and tablets): playback, speed, pitch, waveform, loops, trim, markers, video with zoom, notes, tuning, beat, drums, projects, export, YouTube, blocks, trial screen and licence. Each push publishes the APK as the android-test prerelease. Pricing decided: $10 for one platform, $15 for two.
+Built 6 Nov 2026 (Kotlin, one layout that adapts to phones and tablets): playback, speed, pitch, waveform, loops, trim, markers, video with zoom, notes, tuning, beat, drums, projects, export, YouTube, blocks, trial screen and licence. Each push publishes the APK as the android-test prerelease.
 
 **Still to test on a real phone:** sound and speed changes by ear, the note finder's speed, export, YouTube, and the trial screen. Checked so far only on the emulator and with automated tests.
 
@@ -241,7 +247,7 @@ Built 6 Nov 2026 (Kotlin, one layout that adapts to phones and tablets): playbac
 - **The speech filter** for notes: the model needs ONNX Runtime, about 30 MB more on the app for a filter that is off by default.
 - **MP3 export:** Android has no MP3 encoder, so it would need a native library added; audio exports as M4A, WAV or FLAC.
 
-**Still to decide:** how Google Play billing works alongside website sales, and Lemon Squeezy vs. Stripe Managed Payments (Lemon Squeezy is moving to Stripe). The APK is signed with a test key (`android/app/test-signing.keystore`); a private key is needed before selling.
+**Signing:** the APK is signed with a test key; a private key is needed for a Google Play release.
 
 ## Mac and iPhone (decided 6 Nov 2026)
 
@@ -250,19 +256,10 @@ Built 6 Nov 2026 (Kotlin, one layout that adapts to phones and tablets): playbac
 - **iPhone:** a rewrite like Android. Start once the Android version is settled, reusing its design.
 - **Apple developer program ($99/year):** the owner will join. It's needed for testing on an iPhone (TestFlight) and to remove the Mac security warning.
 
-## To finish before selling
+## Free and open source (owner, 27 Dec 2026: "Just open source it, final decisions")
 
-- **REMINDER: take the 2-week expiry out of the final build.**
-- Licences to settle: the Demucs model weights (instrument splitting) are described by some sources as MIT and by others as unclear or non-commercial, so confirm before selling. If the trained guitar note finder stays, credit GuitarSet (CC BY 4.0).
-- Create the Lemon Squeezy store and product, add its links to the website, and set `SALES_LIVE = True` in `src/core/licensing.py`.
-- Decide where the public download lives, because this GitHub repository is private.
-- Buy a domain (such as slowdreamer.com), publish the website on Netlify, and link it from paulmcevoyguitars.
-- Create a new Gmail address for updates and support, and add it to the website.
-- Mailing list: use Lemon Squeezy's email tools, and point the website's signup form at the store's form address.
-- Include the full licence texts in the release, and check `THIRD_PARTY_NOTICES.md` against the final build.
-- The Mac app includes a GPL build of FFmpeg as a separate program: check its licence terms (notice and source offer) along with the others.
-- Have a lawyer review `website/terms.html` and the licensing.
-- Code signing, so the Windows warning goes away over time.
+- SlowDreamer stays free under the GPL v3 on Windows, Mac, Android and the web. The pay screen, prices and shop plans are dropped: don't suggest selling again.
+- Still useful for public releases: check `THIRD_PARTY_NOTICES.md` against each build, and code signing so the Windows warning goes away (on hold).
 
 ## Open improvements
 
@@ -294,3 +291,4 @@ Built 6 Nov 2026 (Kotlin, one layout that adapts to phones and tablets): playbac
 - Idea: jazz tunes repeat the form, so each chorus's chords can help judge the others.
 - Tried: finding the form length, then naming each half bar from its own notes plus the same spot in the other choruses (sdtest chordrep.py). Against the charts: Stablemates 29% -> 43%, Bye-Ya 50% -> 56%, Autumn Leaves 52% -> 56%, but Bright Size Life 52% -> 48% and Miss Jones unchanged. The form length was sometimes guessed wrong (Bright Size Life 64 instead of 32); giving the right length didn't help much more.
 - Next idea: take the head (melody) choruses as the guide and only correct a later chorus where it clearly disagrees, rather than pooling everything; and let you type the form length.
+

@@ -10,10 +10,10 @@ import time
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtWidgets import (QScrollArea, QRadioButton, 
+from PySide6.QtWidgets import (QScrollArea,
     QApplication, QMainWindow, QFileDialog, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
-    QDoubleSpinBox, QLineEdit, QSpinBox, QMessageBox, QInputDialog, QDialog, QScrollBar, QComboBox,
-    QCheckBox, QGridLayout, QMenu, QDockWidget, QListWidget, QAbstractItemView, QListWidgetItem, QToolButton, QFrame,
+    QDoubleSpinBox, QSpinBox, QMessageBox, QInputDialog, QDialog, QScrollBar, QComboBox,
+    QCheckBox, QMenu, QDockWidget, QListWidget, QAbstractItemView, QListWidgetItem, QToolButton, QFrame,
 )
 from PySide6.QtCore import Qt, QTimer, QObject, Signal
 from PySide6.QtGui import QAction, QCursor, QFont, QFontMetrics, QImage, QKeySequence, QShortcut
@@ -43,7 +43,7 @@ from src.ui.notes_panel import NotesPanel, tuning_reference
 from src.version import __version__
 from src.ui.waveform_widget import WaveformWidget, SECTION_COLOR
 from src.ui.video_panel import VideoPanel
-from src.ui.widgets import ElideLabel, FlowLayout, ResetSlider, GripSplitter, VideoWindow, fit_to_screen, format_time, grip_separator_style, group
+from src.ui.widgets import ElideLabel, FlowLayout, ResetSlider, GripSplitter, VideoWindow, fit_to_screen, format_time, grip_separator_style, group, place_beside
 
 AUDIO_EXTENSIONS = {".wav", ".mp3", ".flac", ".ogg", ".m4a", ".aac", ".wma", ".opus", ".aiff", ".aif"}
 VIDEO_EXTENSIONS = {".mp4", ".mkv", ".mov", ".webm", ".avi", ".wmv", ".m4v", ".mpeg", ".mpg"}
@@ -52,6 +52,25 @@ MEDIA_FILTER = (
     "All files (*)"
 )
 SPEED_MIN, SPEED_MAX = 10, 190  # what can be typed or set
+EXPORT_FORMATS = (("MP4 video", ".mp4"), ("MP3", ".mp3"), ("WAV", ".wav"), ("FLAC", ".flac"), ("M4A", ".m4a"))
+
+
+def export_seconds(span, loops, speed):
+    """How long an exported file is: the stretch played ``loops`` times at ``speed`` (0.5 = half speed, twice as long)."""
+    return max(0.0, span) * max(1, loops) / max(0.01, speed)
+
+
+def export_length_text(span, loops, speed):
+    seconds = round(export_seconds(span, loops, speed))
+    hours, rest = divmod(seconds, 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return f"{hours} h {minutes} min {secs} s"
+    if minutes:
+        return f"{minutes} min {secs} s" if secs else f"{minutes} min"
+    return f"{secs} s"
+
+
 BEAT_HALF_SPEED = "behaviors/beat_half_speed"  # Settings > Behaviors: a click on one beat repeats it at half speed
 BEAT_SPEED = 0.5  # (owner, 28 Nov 2026: "click on one beat without drag selects just that beat and repeats it but at 50% tempo")
 SLIDER_MAX = 130  # the main slider: 100% three-quarters along, more room to slow down (owner, 24 Nov 2026)
@@ -172,7 +191,8 @@ class MainWindow(QMainWindow):
         self._side_row = None
         self._side_split = None  # side by side: the handle between the waveform and the score
         self._stems_job = None
-        self._leads_stop = None  # set while lead instruments are being taken out (Splits menu): stops it
+        self._leads_stop = None  # set while lead instruments are being taken out (Analyze menu): stops it
+        self._beside = None  # the Analyze, Split or Django window open beside the song
         self._smart_job = None
         self._stems_waiting = []
         self._current_tune = None
@@ -502,8 +522,8 @@ class MainWindow(QMainWindow):
         self.btn_drums.clicked.connect(self._drums_button)
         # One Analyze button for finding notes, splitting and drums (owner, 11 Nov); Beat stays its own button.
         self.btn_analyze = QPushButton("Analyze")
-        self.btn_analyze.setToolTip("Find the notes, split the instruments, find the drums")
-        self.btn_analyze.clicked.connect(self._analyze_button)
+        self.btn_analyze.setToolTip("The beat, notes, note finders, splitting and drums: everything in one window")
+        self.btn_analyze.clicked.connect(lambda: self._analyze_button())
         self.project_label = QLabel("Project:")
         self.project_combo = QComboBox()
         self.project_combo.setProperty("learn_name", "Project")  # for Learning mode
@@ -672,6 +692,14 @@ class MainWindow(QMainWindow):
         self.snap_box.setChecked(self.settings.value("wave/snap_to_beat", False, type=bool))
         self.snap_box.toggled.connect(self._snap_toggled)
         self.wave.snap_to_beat = self.snap_box.isChecked()
+        # Select full measures, under Snap to beat (owner, 17 Dec 2026): a drag on the waveform or the score takes a
+        # whole number of measures from the beat it started on, which needn't be beat 1.
+        self.measures_box = QCheckBox("Select full measures")
+        self.measures_box.setToolTip("Dragged selections take whole measures, counted from the beat you start on "
+                                     "(start on beat 2 and it runs to beat 2 of the next bar); needs a beat")
+        self.measures_box.setChecked(self.settings.value("wave/full_measures", False, type=bool))
+        self.measures_box.toggled.connect(self._measures_toggled)
+        self._measures_toggled(self.measures_box.isChecked(), save=False)
 
         self.time_label = QLabel("0:00.0 / 0:00.0")
         self.time_label.setStyleSheet("font-size: 14px; font-weight: 600;")
@@ -708,7 +736,12 @@ class MainWindow(QMainWindow):
         self.count_bars.currentIndexChanged.connect(self._count_in_changed)
         self.speed_group = group(self.speed_title, self.speed_slider, self.btn_speed, self.speed_pct, trainer, self.count_box, self.count_bars)
         self.pitch_group = group(QLabel("Pitch"), self.pitch, self.btn_cents)
-        self.snap_group = group(self.snap_box)
+        self.snap_group = QWidget()
+        snaps = QVBoxLayout(self.snap_group)
+        snaps.setContentsMargins(0, 0, 0, 0)
+        snaps.setSpacing(0)
+        snaps.addWidget(self.snap_box)
+        snaps.addWidget(self.measures_box)
         self.right_group = group(self.time_label, self.btn_metronome)
         # Side by side and Full screen sit at the right end of the menu bar (owner, 28 Nov 2026: "Put side by side and
         # full screen on the right side of that menu bar"), after the tool buttons.
@@ -878,6 +911,27 @@ class MainWindow(QMainWindow):
         view_menu.addAction(self._action("Zoom &Out", lambda: self._adjust_zoom(1 / 1.25), QKeySequence("Ctrl+-")))
         view_menu.addAction(self._action("&Fit Waveform", self._fit_zoom, QKeySequence("Ctrl+0")))
 
+        analyze_menu = bar.addMenu("&Analyze and Split")
+        # Everything in one window (owner, 23 Dec 2026): each item opens it at its section. The Splits menu's items are
+        # here too since 26 Dec 2026 (owner: "combine the splits menu and the analysis menu").
+        analyze_menu.addAction(self._action("&Analyze Window (everything in one place)…", self._analyze_button))
+        analyze_menu.addSeparator()
+        for title, focus in (("&Beat…", "beat"), ("&Notes and Note Finders…", "notes"), ("&Split the Instruments…", "split"),
+                             ("&Drums…", "drums"), ("Special &Modes…", "modes"), ("&Helper…", "helper")):
+            analyze_menu.addAction(self._action(title, lambda f=focus: self._analyze_button(f)))
+
+        analyze_menu.addSeparator()
+        analyze_menu.addAction(self._action("Split with the &Helper…", self._open_split_window))
+        analyze_menu.addAction(self._action("Split &Again at Best Quality…", self._split_again_best))
+        if SIX_PART_SPLIT:
+            analyze_menu.addAction(self._action("Split with a &Guitar or Piano Part…", lambda: self._separate_stems(six=True)))
+        analyze_menu.addAction(self._action("Split &Percussive Sounds (dance, hand drums)…", lambda: self._separate_stems(percussive=True)))
+        analyze_menu.addAction(self._action("Take Out the &Lead Instruments (backing track)…", self._take_out_leads))
+        analyze_menu.addAction(self._action("&Keep the Original in the Selection (leads in)", self._keep_original_selection))
+        analyze_menu.addAction(self._action("Take Out &Every Kept Stretch", self._clear_kept))
+        analyze_menu.addAction(self._action("Show &Mixer", self._show_mixer))
+        analyze_menu.addAction(self._action("&Export Stems…", self._export_stems))
+
         tools_menu = bar.addMenu("&Tools")
         tools_menu.addAction(self._action("Show or Hide &Notes", self._detect_notes))
         tools_menu.addAction(self._action("Show or Hide &Drums", self._drums_button))
@@ -894,17 +948,11 @@ class MainWindow(QMainWindow):
         tools_menu.addAction(self._action("Foot &Pedals…", self._show_pedals))
         tools_menu.addAction(self._action("&Convert Video for Playback…", self._convert_current_video))
 
-        splits_menu = bar.addMenu("&Splits")
-        splits_menu.addAction(self._action("&Split Instruments…", self._separate_stems))
-        splits_menu.addAction(self._action("Split &Again at Best Quality…", self._split_again_best))
-        if SIX_PART_SPLIT:
-            splits_menu.addAction(self._action("Split with a &Guitar or Piano Part…", lambda: self._separate_stems(six=True)))
-        splits_menu.addAction(self._action("Split &Percussive Sounds (dance, hand drums)…", lambda: self._separate_stems(percussive=True)))
-        splits_menu.addAction(self._action("Take Out the &Lead Instruments (backing track)…", self._take_out_leads))
-        splits_menu.addAction(self._action("&Keep the Original in the Selection (leads in)", self._keep_original_selection))
-        splits_menu.addAction(self._action("Take Out &Every Kept Stretch", self._clear_kept))
-        splits_menu.addAction(self._action("Show &Mixer", self._show_mixer))
-        splits_menu.addAction(self._action("&Export Stems…", self._export_stems))
+        # Django (owner, 23 Dec 2026): the splits made for Django Reinhardt's records.
+        django_menu = bar.addMenu("&Django")
+        from src.ui.django_window import WANTS as DJANGO_WANTS
+        for want, (title, _heard, _solos) in DJANGO_WANTS.items():
+            django_menu.addAction(self._action(title + "…", lambda w_=want: self._django(w_)))
 
         help_menu = bar.addMenu("&Help")
         # Learning mode: hover over anything to see what it does (owner, 16 Nov). One switch for all windows, kept.
@@ -1467,6 +1515,7 @@ class MainWindow(QMainWindow):
         self._activate_track(index)
 
     def _activate_track(self, index):
+        self._close_beside()
         trainer = self._trainer_open()
         if trainer is not None:
             trainer.close()  # its speeds and loop were for the track it was opened on
@@ -1607,10 +1656,12 @@ class MainWindow(QMainWindow):
             self._analysis_started = True  # this track has been worked on: never ask again
             self._start_notes(self.engine.original)  # instant when saved; found again in the background when not
             self._show_score()
-        elif not self.project.analysis_mode or self.project.analysis_mode in ("section", "section_only"):
-            # Nothing found yet (a section chosen, then closed before one was dragged): ask again.
-            token = self._load_token
-            QTimer.singleShot(0, lambda: self._ask_on_load(token))
+        if not NO_QUESTIONS and self.settings.value("analyze/at_opening", True, type=bool):
+            # The Analyze window opens beside the track (owner, 26 Dec 2026: "show that on startup"); a track already
+            # worked on gets it once a session, not each time a set list comes back to it.
+            if not self._analysis_started or self.project.media_path not in self.app.analyze_shown:
+                token = self._load_token
+                QTimer.singleShot(0, lambda: self._ask_on_load(token))
 
     # ----- what to analyze ---------------------------------------------------
     def _has_saved_work(self):
@@ -1719,121 +1770,32 @@ class MainWindow(QMainWindow):
         self._status(text, 8000)
 
     def _ask_on_load(self, token):
+        """A track has opened: the Analyze window beside it. Closing it analyzes nothing."""
         if token != self._load_token or not self._audio_ready:
             return
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Analyze this track?")
-        layout = QVBoxLayout(dialog)
-        layout.addWidget(QLabel("Would you like to analyze the whole piece, a section of it, or nothing?"))
-        whole = QRadioButton("The whole piece")
-        # Two ways with a section (owner, 18 Nov: "A section" seemed to do the whole track, as it carried on after).
-        section = QRadioButton("A section first, then the rest of the track (you drag across it next)")
-        section.setToolTip("Your section is done first so you can start on it; the rest of the track follows")
-        only = QRadioButton("Only a section (you drag across it next)")
-        only.setToolTip('Just your section, nothing more. "Analyze the rest of the track" at the bottom right carries on later')
-        nothing = QRadioButton("No analysis, slow downer only")
-        whole.setChecked(True)
-        for button in (whole, section, only, nothing):
-            layout.addWidget(button)
-        layout.addSpacing(8)
-        layout.addWidget(QLabel("Done in this order, each shown as soon as it's ready:"))
-        grid = QGridLayout()
-        layout.addLayout(grid)
-        boxes = {}
-        for row, (step, title, about, usual) in enumerate(self.ANALYSIS_STEPS):
-            box = QCheckBox(title)
-            box.setStyleSheet("font-weight: 600;")
-            box.setChecked(self.settings.value(f"analyze/{step}", usual, type=bool))
-            grid.addWidget(box, row, 0)
-            text = QLabel(about)
-            text.setWordWrap(True)
-            text.setMinimumWidth(380)
-            grid.addWidget(text, row, 1)
-            boxes[step] = box
-        # Drums need the split: ticking Drums ticks Split; unticking Split unticks Drums.
-        boxes["drums"].toggled.connect(lambda on: on and boxes["split"].setChecked(True))
-        boxes["split"].toggled.connect(lambda on: on or boxes["drums"].setChecked(False))
-        finder_row, finder_box = self._finder_choice()
-        layout.addLayout(finder_row)
-        boxes["notes"].toggled.connect(finder_box.setEnabled)
-        finder_box.setEnabled(boxes["notes"].isChecked())
-        listed_label = QLabel("What's on this recording? (optional, e.g. piano bass drums)")
-        layout.addWidget(listed_label)
-        listed = QLineEdit(self.project.instruments)
-        listed.setToolTip("Names the split parts, leaves out the ones that aren't there")
-        layout.addWidget(listed)
-        best = QCheckBox("Best quality splitting (about 4 times slower)")
-        best.setChecked(self.settings.value("analyze/best", False, type=bool))
-        layout.addWidget(best)
-        # The unusual modes, under a line (owner, 18 Nov): desktop only.
-        line = QFrame()
-        line.setFrameShape(QFrame.Shape.HLine)
-        line.setFrameShadow(QFrame.Shadow.Sunken)
-        layout.addSpacing(6)
-        layout.addWidget(line)
-        layout.addWidget(QLabel("Special modes:"))
-        panel, pitch = self.notes_panel, self.notes_panel.pitch_page
-        modes = {}
-        for key, title, about, ticked in (
-                ("hip_hop", "Hip hop mode", "Split the vocals from the beat and write the rap a note a syllable",
-                 panel.hip_hop.isChecked()),
-                ("micro", "Microtonal mode", "The pitch you hear as a line on a tall staff with quarter tones",
-                 panel._view_index == 2),
-                ("speech", "Speech mode", "Microtonal mode with notes, one a syllable at its middle pitch",
-                 panel._view_index == 2 and pitch.notes_box.isChecked() and pitch.speech_box.isChecked())):
-            box = QCheckBox(title)
-            box.setToolTip(about)
-            box.setChecked(ticked)
-            layout.addWidget(box)
-            modes[key] = box
-        # Speech is part of Microtonal mode: ticking Speech ticks Microtonal; unticking Microtonal unticks Speech.
-        modes["speech"].toggled.connect(lambda on: on and modes["micro"].setChecked(True))
-        modes["micro"].toggled.connect(lambda on: on or modes["speech"].setChecked(False))
+        self.app.analyze_shown.add(self.project.media_path)
+        self._analyze_button(opening=True)
 
-        def follow():
-            analyzing = not nothing.isChecked()
-            for box in (*boxes.values(), *modes.values()):
-                box.setEnabled(analyzing)
-            splitting = analyzing and boxes["split"].isChecked()
-            for widget in (listed_label, listed, best):
-                widget.setEnabled(splitting)
-        for widget in (whole, section, only, nothing, boxes["split"]):
-            widget.toggled.connect(follow)
-        follow()
-        buttons = QHBoxLayout()
-        buttons.addStretch()
-        go = QPushButton("Go")
-        go.setDefault(True)
-        go.clicked.connect(dialog.accept)
-        buttons.addWidget(go)
-        layout.addLayout(buttons)
-        dialog.exec()  # closing the box counts as the whole piece, as Go is the default
-        if token != self._load_token:
-            return
-        steps = [step for step, *_rest in self.ANALYSIS_STEPS if boxes[step].isChecked()]
-        for step, box in boxes.items():
-            self.settings.setValue(f"analyze/{step}", box.isChecked())
-        self.settings.setValue("analyze/best", best.isChecked())
-        if "split" in steps:
-            self.project.instruments = listed.text().strip()
-            self.project.instruments_asked = True
-        if not nothing.isChecked():
-            self._use_modes({key: box.isChecked() for key, box in modes.items()})
-            if "notes" in steps:
-                self._finder_chosen(finder_box)
-        if nothing.isChecked() or not steps:
-            self.project.analysis_mode = "none"
-            self._schedule_persist()
-            return
-        self.project.analysis_steps = steps
-        self._schedule_persist()  # asked once per track
-        if whole.isChecked():
-            self._begin_whole(steps)
-        else:
-            self.project.analysis_mode = "section_only" if only.isChecked() else "section"
-            self._waiting_for_section = True
-            self._show_commit_section()
-            self._announce("Drag across the waveform to select the section. Play it and adjust it, then click Commit selection.")
+    def _open_beside(self, window, done):
+        """Open a window that stays beside its song while the waveform, Play and the rest still work (owner, 26 Dec 2026:
+        "when the menu is open you can't get into the waveform"). One at a time; ``done`` runs when it closes."""
+        self._close_beside()
+        self._beside = window
+
+        def finished(_result):
+            if self._beside is window:
+                self._beside = None
+            done()
+            window.deleteLater()
+        window.finished.connect(finished)
+        window.setModal(False)
+        place_beside(window, self.wave)
+        window.show()
+
+    def _close_beside(self):
+        """Another track, or the song closing: the window open beside it was about this one."""
+        if self._beside is not None:
+            self._beside.reject()
 
     def _show_commit_section(self):
         """While a section is being chosen: the Commit selection button, usable once there is a selection."""
@@ -2160,28 +2122,8 @@ class MainWindow(QMainWindow):
         self.statusBar().addWidget(self.finder_bar)
         self.finder_bar.hide()
 
-    def _finder_choice(self):
-        """A "Note finder:" drop-down for the Analyze boxes (owner, 1 Dec 2026: "put the different note finders in the
-        initial analysis menu as well"), set to the one chosen now, else the last one chosen there."""
-        row = QHBoxLayout()
-        row.addWidget(QLabel("Note finder:"))
-        box = QComboBox()
-        for key, name in NotesPanel.FINDERS:
-            box.addItem(name, key)
-        box.setItemData(0, "For any instrument", Qt.ItemDataRole.ToolTipRole)
-        box.setItemData(1, "Trained on solo guitar: strummed chords, but only guitar alone or a split guitar part", Qt.ItemDataRole.ToolTipRole)
-        box.setItemData(2, "Trained on jazz solos: a solo (sax, trumpet, guitar) in the full band", Qt.ItemDataRole.ToolTipRole)
-        box.setItemData(3, "Trained on horn solos (sax, trumpet); misses guitar (test)", Qt.ItemDataRole.ToolTipRole)
-        current = self.notes_panel.finder()
-        if current == "standard":
-            current = self.settings.value("analyze/finder", "standard", type=str)
-        box.setCurrentIndex(max(0, box.findData(current)))
-        row.addWidget(box)
-        row.addStretch()
-        return row, box
-
-    def _finder_chosen(self, box):
-        finder = box.currentData() or "standard"
+    def _use_finder(self, finder):
+        """The note finder chosen in the Analyze window, on Start."""
         self.settings.setValue("analyze/finder", finder)
         if finder != self.notes_panel.finder():
             # No notes yet: just chosen, and the analysis steps find them in their turn. Notes already on the score
@@ -2645,114 +2587,100 @@ class MainWindow(QMainWindow):
         # Always available (owner, 20 Nov: there was no way to switch a finished track to Classical or back): with
         # everything done it still opens, for Classical and Experimental beat finding.
         self.btn_analyze.setEnabled(True)
-        self.btn_analyze.setToolTip("Everything is analyzed for this track. Open it to switch Classical beat finding on or off"
-                                    if done else "Find the notes, split the instruments, find the drums")
+        self.btn_analyze.setToolTip("Everything is analyzed for this track. Open it to switch note finders, Classical beat finding and more"
+                                    if done else "The beat, notes, note finders, splitting and drums: everything in one window")
 
-    def _analyze_button(self):
-        """Analyze: tick what to do, each explained; what a choice depends on is ticked for you."""
+    def _analyze_button(self, focus=None, opening=False):
+        """Analyze (button, Analyze menu): every analysis in one window (owner, 23 Dec 2026), each section with what
+        it does, how far it got and its own buttons; Start runs the ticked sections in order (src/ui/analyze_window.py).
+        It stays open beside the song. ``opening``: the track has just been opened."""
         if not self._audio_ready or self.engine.original is None:
             QMessageBox.information(self, "Analyze", "Open a song or video first.")
             return
-        split_done = bool(self._stems_manifest())
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Analyze")
-        layout = QVBoxLayout(dialog)
-        grid = QGridLayout()
-        layout.addLayout(grid)
-        rows = (
-            ("notes", "Find the notes", "Writes the notes on a score and piano roll as the music plays, for any instrument.",
-             "Shows the score" if self._notes_key else ""),
-            ("split", "Split the instruments", "Separates vocals, drums, bass and the rest (guitar and piano too, if you list them), "
-             "each with its own staff and a mixer to hear them alone. Takes a few minutes.", "Already split: opens the mixer" if split_done else ""),
-            ("drums", "Find the drums", "Writes bass drum, snare, cymbals and toms in drum notation. Needs the instruments split first.", ""),
-            ("classical", "Classical beat finding", "For music with free, changing time (classical, rubato): the notes found help "
-             "place beat 1, and the bars start again after a hold. Finds the beat again. Uses the notes.", "On" if self.project.classical else ""),
-            ("ireal", "Add an iReal Pro chart", "Choose an iReal Pro playlist you exported and pick the tune: its chords are "
-             "lined up with the bars and shown over the score. Needs the beat.", "" if self.project.beats else "find the beat first"),
-            ("experimental", "Experimental beat finding (test)", "A test setting for any music, to compare with the usual beat: "
-             "the notes found help place beat 1 (chords change at bar lines; a note after an empty beat), and the bars start "
-             "again after a hold. Finds the beat again. Uses the notes.", "On" if self.project.experimental_beat else ""),
-        )
-        boxes = {}
-        for row, (key, title, about, done) in enumerate(rows):
-            box = QCheckBox(title)
-            box.setStyleSheet("font-weight: 600;")
-            grid.addWidget(box, 2 * row, 0)
-            text = QLabel(about + (f"  ({done})" if done else ""))
-            text.setWordWrap(True)
-            text.setMinimumWidth(380)
-            grid.addWidget(text, 2 * row, 1)
-            boxes[key] = box
-        boxes["notes"].setChecked(True)
-        boxes["ireal"].setEnabled(bool(self.project.beats))
-        boxes["classical"].setChecked(bool(self.project.classical))
-        boxes["classical"].toggled.connect(lambda on: on and boxes["notes"].setChecked(True))  # it uses the notes
-        boxes["experimental"].setChecked(bool(self.project.experimental_beat))
-        boxes["experimental"].toggled.connect(lambda on: on and boxes["notes"].setChecked(True))
-        # Drums need the split: ticking Drums ticks Split; unticking Split unticks Drums.
-        boxes["drums"].toggled.connect(lambda on: on and boxes["split"].setChecked(True))
-        boxes["split"].toggled.connect(lambda on: on or boxes["drums"].setChecked(False))
-        finder_row, finder_box = self._finder_choice()
-        layout.addLayout(finder_row)
-        boxes["notes"].toggled.connect(finder_box.setEnabled)
-        layout.addWidget(QLabel("What's on this recording? (optional, e.g. piano bass drums)"))
-        listed = QLineEdit(self.project.instruments)
-        listed.setToolTip("Names the split parts, leaves out the ones that aren't there")
-        layout.addWidget(listed)
-        best = QCheckBox("Best quality splitting (about 4 times slower)")
-        layout.addWidget(best)
-        buttons = QHBoxLayout()
-        buttons.addStretch()
-        go = QPushButton("Go")
-        go.setDefault(True)
-        go.clicked.connect(dialog.accept)
-        cancel = QPushButton("Cancel")
-        cancel.clicked.connect(dialog.reject)
-        buttons.addWidget(go)
-        buttons.addWidget(cancel)
-        layout.addLayout(buttons)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        from src.ui.analyze_window import AnalyzeWindow
+        track = self.project
+        window = AnalyzeWindow(self, focus, opening)
+        self._open_beside(window, lambda: self._analyze_done(window, track))
+
+    def _analyze_done(self, window, track):
+        self.settings.setValue("analyze/at_opening", window.at_opening.isChecked())
+        if track is not self.project:
             return
-        self.project.instruments = listed.text().strip()
-        self.project.instruments_asked = True
+        listed = window.listed.text().strip()
+        if listed != (track.instruments or ""):
+            track.instruments = listed
+            track.instruments_asked = True
+            self._schedule_persist()
+        self.settings.setValue("analyze/best", window.best.isChecked())
+        if window.action is not None:
+            QTimer.singleShot(0, window.action)
+            return
+        if window.start_steps is None:
+            return
+        steps, mode = window.start_steps
+        if window.opening:  # what was ticked is offered again for the next track
+            for step, tick in window.ticks.items():
+                self.settings.setValue(f"analyze/{step}", tick.isChecked())
+        if "notes" in steps:
+            self._use_finder(window.chosen_finder())
+        modes = window.modes_changed()
+        if modes is not None:
+            self._use_modes(modes)
+        self._start_steps(steps, mode)
+
+    def _start_steps(self, steps, mode):
+        """The Analyze window's Start: these steps, in the usual order, for the whole track or a section (as the
+        opening question does). Steps already done are passed over; ones tried before are tried again."""
+        steps = [step for step, *_rest in self.ANALYSIS_STEPS if step in steps]
+        if not steps:
+            return
+        if "split" in steps:
+            self.project.instruments_asked = True
+        for step in steps:
+            self._steps_tried.discard(step)
+        self.project.analysis_steps = steps
         self._schedule_persist()
+        if mode == "whole":
+            self._begin_whole(steps)
+            return
+        self.project.analysis_mode = mode
+        self._waiting_for_section = True
+        self._show_commit_section()
+        self._announce("Drag across the waveform to select the section. Play it and adjust it, then click Commit selection.")
+
+    def _set_beat_way(self, classical=None, experimental=None):
+        """Classical or Experimental beat finding switched in the Analyze window: for this track, the beat is found
+        again that way (owner, 15 Nov)."""
+        track = self.project
         self._analysis_started = True
-        experimental = boxes["experimental"].isChecked()
-        if experimental != bool(self.project.experimental_beat):
-            self.project.experimental_beat = experimental
+        if experimental is not None and experimental != bool(track.experimental_beat):
+            track.experimental_beat = experimental
             self._counted_with_notes = None
-            if self.project.beats and self._beat_job is None and boxes["classical"].isChecked() == bool(self.project.classical):
+            if track.beats and self._beat_job is None:
                 self._find_beat("Finding the beat the experimental way…" if experimental else "Finding the beat…")
-        classical = boxes["classical"].isChecked()
-        if classical != bool(self.project.classical):
-            # A separate way of finding the beat (owner, 15 Nov): switched for this track, the beat is found again.
-            self.project.classical = classical
+        if classical is not None and classical != bool(track.classical):
+            track.classical = classical
             self._counted_with_notes = None
             self.notes_panel.classical = classical
             self.notes_panel.refresh()
-            if self.project.beats and self._beat_job is None:
+            if track.beats and self._beat_job is None:
                 self._find_beat("Finding the beat the classical way…" if classical else "Finding the beat…")
-        if boxes["ireal"].isChecked():
-            QTimer.singleShot(0, self._load_ireal)
-        if boxes["notes"].isChecked():
-            self._finder_chosen(finder_box)
-            # The score opens once its notes are all found, never half written (owner, 19 Nov: "it still shows the
-            # score when it's finding the notes for a second").
-            if (not self._notes_key and not self.notes_dock.isVisible()
-                    and not self._tool_blocked("notes", "The note finder") and self._first_use("notes")):
-                self._start_notes(self.engine.original)
-            if self._notes_key:
-                self._show_score()
-        if boxes["split"].isChecked():
-            if split_done:
-                self._show_mixer()
-            elif self._stems_job is None:
-                six = wants_six_parts(self.project.instruments)
-                model = self.STEM_MODELS["six" if six else "best" if best.isChecked() else "standard"]
-                self._start_split(model, "play", None)
-        if boxes["drums"].isChecked() and not self.drums_dock.isVisible():
-            # The drums are found, but the grid starts shut (owner, 15 Nov): the score's Drums button opens it.
-            self._drums_button(show=False)
+        self._schedule_persist()
+
+    def _show_score_now(self):
+        """The Analyze window's Show the score."""
+        if not self._notes_key and not self._tool_blocked("notes", "The note finder"):
+            self._start_notes(self.engine.original)
+        self._show_score(force=True)
+
+    def _drums_found(self):
+        track = self.project
+        if self.drums_panel.lanes.hits:
+            return True
+        try:
+            return self.app.cache.key(track.media_path, "drums3") in self.app.cache._index
+        except OSError:
+            return False
 
     def _detect_notes(self):
         if not self._audio_ready:
@@ -3869,6 +3797,40 @@ class MainWindow(QMainWindow):
         self.notes_panel.set_quantize_spans(track.quantize_spans)
         self._schedule_persist()
 
+    def _part_notation_menu(self, menu, part, name):
+        """Right-click an instrument's staff: Notation options for that instrument only (owner, 17 Dec 2026). Its clef,
+        whether it is written an octave up, and tab for guitars and basses; the rest of Notation options is the score's."""
+        row = self.mixer_panel.rows.get(part)
+        if part == "drums" or row is None:
+            return
+        sub = menu.addMenu(f"Notation options ({name})")
+        clef_now, octave_now = row[3].currentData(), row[4].currentData()
+        sub.addSection("Clef")
+        for label, kind in (("Treble", "treble"), ("Bass", "bass"), ("Treble and bass", "grand")):
+            act = sub.addAction(label, lambda k=kind: self.mixer_panel.set_staff(kind=k, names={part}))
+            act.setCheckable(True)
+            act.setChecked(clef_now == kind)
+        sub.addSection("Written")
+        for label, octave in (("As heard (concert pitch)", 0), ("An octave higher (guitar, bass guitar)", 12)):
+            act = sub.addAction(label, lambda o=octave: self.mixer_panel.set_staff(octave=o, names={part}))
+            act.setCheckable(True)
+            act.setChecked(octave_now == octave)
+        instrument = (getattr(self.notes_panel, "part_instruments", None) or {}).get(part) or ""
+        lower = f"{name} {instrument}".lower()
+        if "guitar" in lower or "bass" in lower:
+            panel = self.notes_panel
+            own = getattr(panel, "part_tabs", {}).get(name)
+            now = own if own is not None else panel._tab_for(name)[0] or ""
+            sub.addSection("Tab")
+            for label, mode in (("No tab", ""), ("Staff with tab below", "both"), ("Tab only", "only")):
+                act = sub.addAction(label, lambda m=mode: (panel.set_part_tab(name, m), self._schedule_persist()))
+                act.setCheckable(True)
+                act.setChecked(now == mode)
+            if own is not None:
+                sub.addAction("Tab as in Notation options", lambda: (panel.set_part_tab(name, None), self._schedule_persist()))
+        sub.addSeparator()
+        sub.addAction(f"Set instrument ({name})…", lambda: self._set_instrument(part))
+
     def _context_menu(self, seconds, where, on_score=False, part=None):
         """Right-click on the waveform or score: the beat and downbeat here, markers, and Listen deeper."""
         if getattr(self, "_ireal_picking", False):
@@ -3893,6 +3855,12 @@ class MainWindow(QMainWindow):
                 menu.addSeparator()
                 menu.addAction("Change the key signature from this bar…", lambda: self._change_key_at(seconds))
                 menu.addAction("Change the time signature from this bar…", lambda: self._change_meter_at(seconds))
+                if on_score:
+                    # The chart's first bar of the form (pickups left out) goes on the bar right-clicked (owner, 17 Dec 2026).
+                    place = menu.addAction("Place first bar of iReal Pro chart here", lambda: self._ireal_pick_at(seconds))
+                    if self._ireal_song() is None:
+                        place.setEnabled(False)
+                        place.setToolTip("Add an iReal Pro chart first (Tools > Add an iReal Pro Chart…)")
             else:
                 menu.addAction("Find the beat", self._find_beat)
         if on_score and sheet is not None and sheet.selected_notes:
@@ -3908,6 +3876,7 @@ class MainWindow(QMainWindow):
                 sub.addAction(label, lambda m=mode: self._quantize_instrument(m, part))
             if any(s.get("part") == part and s.get("whole") for s in track.quantize_spans or []):
                 sub.addAction("Back to the score's setting", lambda: self._quantize_instrument(None, part))
+            self._part_notation_menu(menu, part, name)
             single = menu.addAction(f"Single note instrument ({name})")
             single.setToolTip("Only the most likely note at each moment, for instruments that play one note at a time")
             single.setCheckable(True)
@@ -5098,6 +5067,19 @@ class MainWindow(QMainWindow):
     def _fit_zoom(self):
         self._set_zoom_factor(1.0)
 
+    def _measures_toggled(self, on, save=True):
+        from src.ui.notes_panel import StaffWidget
+        if save:
+            self.settings.setValue("wave/full_measures", bool(on))
+        self.wave.full_measures = bool(on)
+        StaffWidget.full_measures = bool(on)  # every score in every window, as the setting is the app's
+        for window in [w for w in QApplication.topLevelWidgets() if isinstance(w, MainWindow) and w is not self]:
+            window.wave.full_measures = bool(on)
+            window.measures_box.blockSignals(True)
+            window.measures_box.setChecked(bool(on))
+            window.measures_box.blockSignals(False)
+        self.wave.update()
+
     def _snap_toggled(self, on):
         self.settings.setValue("wave/snap_to_beat", bool(on))
         self.wave.snap_to_beat = bool(on)
@@ -5715,6 +5697,31 @@ class MainWindow(QMainWindow):
         )
         use_current.setChecked(True)
         layout.addWidget(use_current)
+        # How long the file will be (owner, 23 Dec 2026: "say how long it will be based on the number of repeats").
+        length = QLabel()
+        length.setStyleSheet("font-weight: 600;")
+        layout.addWidget(length)
+
+        def show_length():
+            speed = self.engine.speed if use_current.isChecked() else 1.0
+            loops = repeats.value() if looped else 1
+            length.setText(f"The file will be {export_length_text(end - start, loops, speed)} long.")
+            length.setProperty("seconds", export_seconds(end - start, loops, speed))
+        repeats.valueChanged.connect(show_length)
+        use_current.toggled.connect(show_length)
+        show_length()
+        # The format, asked here (owner, 23 Dec 2026: "ask what format you want on export (can convert mp4 to mp3)").
+        form_row = QHBoxLayout()
+        form_row.addWidget(QLabel("Save as:"))
+        formats = QComboBox()
+        for label, suffix in (EXPORT_FORMATS if track.media_type == "video" else EXPORT_FORMATS[1:]):
+            formats.addItem(label, suffix)
+        chosen = self.settings.value("export/format_video" if track.media_type == "video" else "export/format_audio",
+                                     ".mp4" if track.media_type == "video" else ".mp3", type=str)
+        formats.setCurrentIndex(max(0, formats.findData(chosen)))
+        form_row.addWidget(formats)
+        form_row.addStretch()
+        layout.addLayout(form_row)
         # The mixer's sound (owner, 9 Dec 2026: the backing track, with the leads kept where chosen), while parts play.
         mixed = QCheckBox("Use the mixer's sound (the parts as you hear them, the original where kept)")
         mixed.setChecked(True)
@@ -5725,6 +5732,7 @@ class MainWindow(QMainWindow):
         keep_zoom.setChecked(True)
         if crop:
             layout.addWidget(keep_zoom)
+            formats.currentIndexChanged.connect(lambda: keep_zoom.setEnabled(formats.currentData() == ".mp4"))
         buttons = QHBoxLayout()
         buttons.addStretch()
         ok_button, cancel = QPushButton("Export…"), QPushButton("Cancel")
@@ -5736,17 +5744,21 @@ class MainWindow(QMainWindow):
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
 
-        is_video = track.media_type == "video"
+        suffix = formats.currentData() or ".mp3"
+        self.settings.setValue("export/format_video" if track.media_type == "video" else "export/format_audio", suffix)
+        is_video = track.media_type == "video" and suffix == ".mp4"  # a video saved as MP3 and the like: its sound only
         loops = repeats.value() if looped else 1
         speed = self.engine.speed if use_current.isChecked() else 1.0
         semitones = self.engine.pitch_semitones if use_current.isChecked() else 0.0
-        crop = crop if crop and keep_zoom.isChecked() else None
-        suffix = ".mp4" if is_video else ".mp3"
+        crop = crop if crop and keep_zoom.isChecked() and is_video else None
         name = f"{Path(track.media_path).stem} {what}{' x' + str(loops) if loops > 1 else ''}{suffix}"
-        file_filter = "MP4 video (*.mp4)" if is_video else "MP3 (*.mp3);;WAV (*.wav);;FLAC (*.flac);;M4A (*.m4a)"
-        out, _ = QFileDialog.getSaveFileName(self, "Export as", str(Path(self.app.default_open_dir()) / name), file_filter)
+        label = dict((s_, l_) for l_, s_ in EXPORT_FORMATS)[suffix]
+        out, _ = QFileDialog.getSaveFileName(self, "Export as", str(Path(self.app.default_open_dir()) / name),
+                                             f"{label} (*{suffix})")
         if not out:
             return
+        if Path(out).suffix.lower() != suffix:
+            out = str(Path(out).with_suffix(suffix)) if Path(out).suffix else out + suffix
         from src.features.video_export import export_selection
         self._activity("export", "Exporting…")
         source = track.media_path
@@ -6007,46 +6019,128 @@ class MainWindow(QMainWindow):
         if existing:
             self._play_stems(existing)
             return
-        if not wanted and not self._first_use("split"):
-            return
         if wanted:
             self._start_split(wanted, "play", None)
             return
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Split instruments")
-        layout = QVBoxLayout(dialog)
-        layout.addWidget(QLabel("Split this track into vocals, drums, bass and other. What would you like to do with them?"))
-        best = QCheckBox("Best quality (about 4 times slower; downloads a larger model the first time)")
-        layout.addWidget(best)
-        six_parts = QCheckBox("There's a guitar or a piano: give it a part of its own (otherwise it shares \"Other\" with the rest; a little rougher)")
-        layout.addWidget(six_parts)
-        six_parts.setVisible(SIX_PART_SPLIT)
-        layout.addWidget(QLabel("What's on this recording? (optional, e.g. bass, guitar, t sax, trumpet)"))
-        listed = QLineEdit(self.project.instruments)
-        listed.setToolTip("Names the parts for you, turns off any that aren't there")
-        layout.addWidget(listed)
-        choice = {}
-        row = QHBoxLayout()
-        for text, value in (("Play them in SlowDreamer", "play"), ("Save them as files", "save"), ("Cancel", None)):
-            button = QPushButton(text)
-            button.clicked.connect(lambda _c=False, v=value: (choice.setdefault("v", v), dialog.accept()))
-            row.addWidget(button)
-        layout.addLayout(row)
-        dialog.exec()
-        action = choice.get("v")
-        if not action:
+        if not self._first_use("split"):  # the first press of the track still asks whole track or selection (21 Nov)
             return
-        self.project.instruments = listed.text().strip()
-        self.project.instruments_asked = True
+        self._open_split_window()
+
+    # ----- The Split window and its helper (owner, 17 Dec 2026) -----------------
+    def _split_facts(self):
+        """What the Split window's helper is told about the track (never the sound)."""
+        track = self.project
+        marks = sorted(track.markers or [], key=lambda m: m.time)
+        length = self.engine.duration_seconds
+        sections = [(m.time, marks[i + 1].time if i + 1 < len(marks) else length, m.label) for i, m in enumerate(marks)]
+        stems = self._stems_manifest() or []
+        try:
+            saved = json.loads(self.settings.value(f"leads/{track.media_path}", "") or "{}")
+        except (TypeError, ValueError):
+            saved = {}
+        return {"name": track.name or Path(track.media_path).stem, "length": length, "bpm": track.bpm,
+                "sections": sections, "split": bool(stems), "parts": [stem[0] for stem in stems],
+                "instruments": track.instruments, "saved_leads": saved}
+
+    def _open_split_window(self, start="separate"):
+        """Split Instruments… (and Take Out the Lead Instruments, Analyze's split): one window for every kind
+        of split, with the helper beside it."""
+        from src.ui.split_window import SplitWindow
+        if not self._audio_ready or self.engine.original is None:
+            QMessageBox.information(self, "Split", "Open a song or video first.")
+            return
+        track = self.project
+        window = SplitWindow(self, self.settings, self._split_facts(),
+                             lambda: (track.loop_start, track.loop_end) if track.loop_start is not None else None, start)
+
+        def done():  # Start sets window.result; Cancel or closing leaves it None
+            self.settings.setValue(f"leads/{track.media_path}", json.dumps(window.leads.saved()))
+            if window.result and track is self.project:
+                self._run_split_choice(window.result)
+        self._open_beside(window, done)
+
+    def _run_split_choice(self, result):
+        choice = result["choice"]
+        self._split_after = result.get("after") or None
+        if choice == "rhythm":
+            self._separate_stems(percussive=True)
+            return
+        if choice == "backing":
+            self._take_out_leads(choice=result["leads"])
+            return
+        track = self.project
+        track.instruments = result.get("instruments", "")
+        track.instruments_asked = True
         self._schedule_persist()
-        chosen_six = six_parts.isChecked() or wants_six_parts(self.project.instruments)
-        model = self.STEM_MODELS["six" if chosen_six else "best" if best.isChecked() else "standard"]
+        chosen_six = SIX_PART_SPLIT and wants_six_parts(track.instruments)
+        model = self.STEM_MODELS["six" if chosen_six else "best" if result.get("quality") == "best" else "standard"]
+        existing = self._stems_manifest(model)
+        if existing and result.get("then") != "save":
+            self._play_stems(existing)
+            return
+        if self._refuse_when_overloaded():
+            return
         folder = None
-        if action == "save":
+        if result.get("then") == "save":
             folder = QFileDialog.getExistingDirectory(self, "Choose where to save the instrument files", self.app.default_open_dir())
             if not folder:
                 return
-        self._start_split(model, action, folder)
+        selection = None
+        if result.get("selection_first") and track.loop_start is not None:
+            selection = (track.loop_start, track.loop_end)
+            self._analysis_started = True
+            self._selection_goal = selection
+        if selection:
+            self._start_split(model, result.get("then") or "play", folder, selection=selection)
+        else:
+            self._start_split(model, result.get("then") or "play", folder)
+
+    def _apply_split_after(self):
+        """What the helper asked for once the parts play: parts muted at first, stretches of the untouched recording."""
+        after, self._split_after = getattr(self, "_split_after", None), None
+        if not after:
+            return
+        for name in after.get("mute") or []:
+            for part, mute in self.mixer_panel.mutes.items():
+                if (part == name or part == f"lead_{name}") and not mute.isChecked():
+                    mute.click()
+        for name in after.get("hear") or []:  # lead parts start muted: the Django window's wanted ones are heard
+            mute = self.mixer_panel.mutes.get(name)
+            if mute is not None and mute.isChecked():
+                mute.click()
+        for start, end in after.get("keep") or []:
+            self.project.kept_original = kept_stretches.merged(self.project.kept_original, (start, end))
+        if after.get("keep"):
+            self._kept_changed("The untouched recording plays in the stretches the helper set")
+        if after.get("loop"):
+            self._set_loop(*after["loop"])  # the Django window's solo: Play and Export give just the solo
+
+    # ----- The Django menu (owner, 23 Dec 2026) -----------------------------------
+    def _django(self, want="django"):
+        """Django menu: the Hot Club splits (src/ui/django_window.py), from one run of the recipe with Django's
+        clean-up; the parts not wanted are muted and a solo becomes the selection."""
+        from src.ui.django_window import DjangoWindow, after_for
+        if not self._audio_ready or self.engine.original is None:
+            QMessageBox.information(self, "Django", "Open a song or video first.")
+            return
+        if self._leads_stop is not None:
+            self._take_out_leads(choice={})  # asks whether to stop the one running
+            return
+        track = self.project
+        try:
+            saved = json.loads(self.settings.value(f"leads/{track.media_path}", "") or "{}")
+        except (TypeError, ValueError):
+            saved = {}
+        window = DjangoWindow(self, lambda: (track.loop_start, track.loop_end) if track.loop_start is not None else None,
+                              saved, want)
+
+        def done():
+            if track is not self.project or window.choice is None:
+                return
+            self.settings.setValue(f"leads/{track.media_path}", json.dumps({**saved, **window.saved()}))
+            self._split_after = after_for(window.want, window.choice)
+            self._take_out_leads(choice=window.choice)
+        self._open_beside(window, done)
 
     # ----- Take out the lead instruments (owner, 9 Dec 2026) ------------------
     def _leads_manifest(self, key):
@@ -6071,10 +6165,10 @@ class MainWindow(QMainWindow):
             return None
         return stems
 
-    def _take_out_leads(self):
-        """Splits > Take Out the Lead Instruments: a backing track with the soloists taken out of the split."""
+    def _take_out_leads(self, choice=None):
+        """Take Out the Lead Instruments: a backing track with the soloists taken out of the split. Without
+        ``choice`` (the answers) it opens the Split window on Make a backing track."""
         import hashlib
-        from src.ui.leads_dialog import LeadsDialog
         if not self._audio_ready or self.engine.original is None:
             QMessageBox.information(self, "Take out the lead instruments", "Open a song or video first.")
             return
@@ -6084,18 +6178,10 @@ class MainWindow(QMainWindow):
             if answer == QMessageBox.StandardButton.Yes:
                 self._leads_stop.set()
             return
-        track = self.project
-        setting = f"leads/{track.media_path}"
-        try:
-            saved = json.loads(self.settings.value(setting, "") or "{}")
-        except (TypeError, ValueError):
-            saved = {}
-        dialog = LeadsDialog(self, lambda: (track.loop_start, track.loop_end) if track.loop_start is not None else None, saved)
-        accepted = dialog.exec()
-        self.settings.setValue(setting, json.dumps(dialog.saved()))
-        if not accepted or not dialog.choice:
+        if choice is None:
+            self._open_split_window("backing")
             return
-        choice = dialog.choice
+        track = self.project
         name = "leads1-" + hashlib.sha1(json.dumps(choice, sort_keys=True).encode()).hexdigest()[:12]
         key = self.app.cache.key(track.media_path, name)
         cached = self._leads_manifest(key)
@@ -6144,7 +6230,8 @@ class MainWindow(QMainWindow):
         def work():
             if choice["kind"] == "hotclub":
                 other = [parts[n][1] for n in ("other", "guitar", "piano") if n in parts]
-                return lead_recipes.hot_club(out_dir, other, choice["guitar"], choice["violin"], length, ffmpeg, stop, report)
+                return lead_recipes.hot_club(out_dir, other, choice["guitar"], choice["violin"], length, ffmpeg, stop, report,
+                                             **({"clean": True} if choice.get("clean") else {}))
             melody = [stem[1] for stem in stems if stem[0] not in ("bass", "drums")]
             return lead_recipes.horns(out_dir, melody, choice["piano"], choice["horns"], length, ffmpeg, stop, report)
 
@@ -6179,7 +6266,7 @@ class MainWindow(QMainWindow):
                 self._play_stems(manifest)
                 self._announce("The backing track is ready: mute the lead parts in the mixer.")
             else:
-                self._status("The backing track for that song is ready (Splits menu, Take Out the Lead Instruments).")
+                self._status("The backing track for that song is ready (Analyze menu, Take Out the Lead Instruments).")
 
         log.info("Taking out the lead instruments (%s): %s", choice["kind"], choice)
         self._activity("leads", "Taking out the lead instruments…")
@@ -6305,12 +6392,16 @@ class MainWindow(QMainWindow):
         QMessageBox.information(self, "Export stems", "Stems exported successfully.")
 
     FOLD_SHARE = 0.2  # a part under this share of the loudest part's level goes in with another part
+    # Drums keep their own part down to this share (owner, 12 Dec: Chet Baker's "Have You Met Miss Jones" has brushes at
+    # 13% of the loudest part, and they vanished into Other). An instrumental's empty drum part measures about 1%.
+    DRUMS_FOLD_SHARE = 0.05
 
     def _folded_parts(self, stems):
         """{quiet part: the part it goes in with}: parts under FOLD_SHARE of the loudest join "Other" (or, when
         "Other" is itself quiet or missing, the loudest part)."""
         loudest = max((stem[3] for stem in stems), default=0.0) or 1.0
-        quiet = {stem[0] for stem in stems if stem[3] < loudest * self.FOLD_SHARE}
+        quiet = {stem[0] for stem in stems
+                 if stem[3] < loudest * (self.DRUMS_FOLD_SHARE if stem[0] == "drums" else self.FOLD_SHARE)}
         kept = [stem for stem in stems if stem[0] not in quiet]
         if not kept:
             return {}
@@ -6393,6 +6484,8 @@ class MainWindow(QMainWindow):
             for name, mute in self.mixer_panel.mutes.items():
                 if name not in lead_recipes.BACKING_PARTS and not mute.isChecked():
                     mute.click()
+        if not partial:
+            self._apply_split_after()
         self._parts_changed()
         self._open_mixer()
         self._status("Now playing the separated instruments.")
@@ -6427,7 +6520,7 @@ class MainWindow(QMainWindow):
         if stems:
             self._play_stems(stems, self._stems_partial)  # renamed and re-chosen straight away
             if wants_six_parts(track.instruments) and not {"guitar", "piano"} & {stem[0] for stem in stems}:
-                self._status("To get guitar or piano on their own, split again (Splits menu): this split has no separate guitar and piano.", 10000)
+                self._status("To get guitar or piano on their own, split again (Analyze menu): this split has no separate guitar and piano.", 10000)
 
     def _mixer_bar(self):
         """The bar beside the score: opens or closes the mixer, offering to split if there is nothing to mix yet."""
@@ -6626,8 +6719,14 @@ class MainWindow(QMainWindow):
         others_done = all(self._part_ready(part[0]) for part in chosen if part[0] != "drums" and part[0] in heard)
         shown = [part for part in chosen if part[0] == "drums" and not getattr(self, "_stems_partial", False) and others_done] + shown
         shown.sort(key=lambda part: chosen.index(part))
-        waiting = [part for part in chosen if part[0] in heard and part not in shown]
-        self.notes_panel.set_parts_waiting(bool(waiting) and not any(part[0] in heard for part in shown))
+        waiting = [part for part in chosen if part[0] in heard and part not in shown
+                   and not (part[0] == "drums" and getattr(self, "_stems_partial", False))]
+        # The first score stays until every instrument heard has its notes, then the split score takes over in one go
+        # (owner, 17 Dec 2026: "Don't hide the initial score until the note finding is finished and prepared to show
+        # the split score"). Before, it went as soon as the split began, leaving a waiting message.
+        if waiting:
+            shown = []
+        self.notes_panel.set_parts_waiting(bool(waiting))
         rebuilt = {part[0] for part in shown} != set(self.notes_panel.part_area.sheets)
         area = self.notes_panel.part_area
         if rebuilt:
@@ -6829,6 +6928,7 @@ class MainWindow(QMainWindow):
 
     def _close_song(self):
         """X with something open: close it and keep the program open for the next song."""
+        self._close_beside()
         self._persist()
         self.tracks = []
         self.active = -1
@@ -6848,6 +6948,7 @@ class MainWindow(QMainWindow):
             self._close_song()
             event.ignore()
             return
+        self._close_beside()
         self._persist()
         self.timer.stop()
         self._idle_timer.stop()

@@ -19,6 +19,8 @@ SlowDreamer includes these open source components. Their licence terms are in th
 | Drum sounds for Play synth: Big Rusty Drums by Karoryfer Samples (github.com/sfzinstruments/karoryfer.big-rusty-drums) | CC0 1.0 (public domain); credited with thanks |
 | PyTorch | BSD-style |
 | certifi | MPL-2.0 |
+| Anthropic and OpenAI Python libraries (the Split window's helper) | Apache-2.0 |
+| keyring, httpx, pydantic, anyio, distro, jiter | MIT or BSD (check before release) |
 
 FFmpeg (GPL) is included in the Windows and Mac apps as a separate program (imageio-ffmpeg); a copy installed on the computer is used first. Its source is at https://ffmpeg.org.
 

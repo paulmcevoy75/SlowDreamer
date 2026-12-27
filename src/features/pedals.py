@@ -173,10 +173,15 @@ class _BluetoothMidi:
     def __init__(self, on_message, skip_names=lambda: []):
         from winrt.windows.devices.enumeration import DeviceInformation  # raises when the packages are missing
         from winrt.windows.devices.midi import MidiInPort
+        # Reading a press's bytes needs this projection. Loaded here, on the screen thread: loaded lazily inside the
+        # first press, on Windows' own MIDI thread, it crashed the app (access violation while importing, owner's
+        # log 17 Dec 2026: "reconnecting the foot pedal crashed SD").
+        import winrt.windows.storage.streams  # noqa: F401
         import asyncio
         self.DeviceInformation, self.MidiInPort, self.asyncio = DeviceInformation, MidiInPort, asyncio
         self.on_message, self.skip_names = on_message, skip_names
         self.ports = {}  # device id -> (name, port, token)
+        self._handler = self._receive  # one bound method kept alive for every port Windows calls back
         self.status = "looking for Bluetooth MIDI…"  # shown in Tools > Foot Pedals (owner, 29 Nov: "still not seeing it")
         self._busy = False
         self._busy_since = 0.0
@@ -221,7 +226,7 @@ class _BluetoothMidi:
                     port, self.status = None, f"couldn't open {name}: {error}"
                 if port is None:
                     continue
-                token = port.add_message_received(self._receive)
+                token = port.add_message_received(self._handler)
                 self.ports[device_id] = (name, port, token)
         except Exception as error:
             self.status = f"Bluetooth MIDI error: {error}"

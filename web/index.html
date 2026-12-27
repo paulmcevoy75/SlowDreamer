@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SlowDreamer (web)</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="css/app.css">
+<script>/* room for the "Powered by Netlify" badge, only on the guitar website (Netlify) */ if (/^(www\.)?paulmcevoyguitars\.com$|\.netlify\.app$/.test(location.hostname)) document.documentElement.classList.add("hosted");</script>
+</head>
+<body>
+<header class="menubar">
+  <!-- The menus as the desktop's, item for item and in the same order (owner, 13 Dec: "exactly as it is in the desktop
+       version... don't move stuff around"). What the web can't do yet stays in its place, greyed. -->
+  <nav class="menus">
+    <div class="menu"><button class="menu-title">File</button>
+      <div class="menu-items">
+        <button id="open">Open…<kbd>Ctrl+O</kbd></button>
+        <div class="sub"><button id="recent-button">Open Recent</button><div id="recent-menu" class="menu-items sub-items"></div></div>
+        <div class="sub"><button id="favorites-button">Favorites</button><div id="favorites-menu" class="menu-items sub-items"></div></div>
+        <hr>
+        <button id="new-window">New Window<kbd>Ctrl+N</kbd></button>
+        <button id="close-window">Close Window<kbd>Ctrl+W</kbd></button>
+        <hr>
+        <button id="save-menu">Save<kbd>Ctrl+S</kbd></button>
+        <div class="sub"><button id="export-button">Export</button><div class="menu-items sub-items">
+          <button id="export-sel">Selection…</button>
+          <button id="export-sel-loop">Selection, looped…</button>
+          <hr>
+          <button id="export-trim">Trimmed part…</button>
+          <button id="export-trim-loop">Trimmed part, looped…</button>
+        </div></div>
+        <hr>
+        <button id="settings-menu">Settings…</button>
+        <hr>
+        <button id="exit-menu">Exit<kbd>Ctrl+Q</kbd></button>
+        <input id="file" type="file" accept="audio/*,video/*" hidden>
+      </div></div>
+    <div class="menu"><button class="menu-title">Edit</button>
+      <div class="menu-items">
+        <button id="trim-menu" disabled>Trim / Done / Untrim<kbd>Ctrl+T</kbd></button>
+        <button id="add-marker">Add Section Marker<kbd>S</kbd></button>
+        <button id="clear-loop">Clear Loop</button>
+        <button id="beat-mark" disabled>Add Beat Mark<kbd>B</kbd></button>
+        <button id="clear-marks" disabled>Clear Beat Marks</button>
+        <hr>
+        <button id="frame-back">Step Back One Frame<kbd>Left</kbd></button>
+        <button id="frame-forward">Step Forward One Frame<kbd>Right</kbd></button>
+        <input id="loop-on" type="checkbox" checked hidden>
+      </div></div>
+    <div class="menu"><button class="menu-title">View</button>
+      <div class="menu-items">
+        <button id="full-menu">Full Screen<kbd>F11</kbd></button>
+        <button id="pop-menu" disabled>Pop Out Video</button>
+        <button id="side-menu" class="check">Side by Side (video on the right)</button>
+        <button id="storage-menu">Storage…</button>
+        <hr>
+        <button id="zoom-in-menu">Zoom In<kbd>Ctrl+=</kbd></button>
+        <button id="zoom-out-menu">Zoom Out<kbd>Ctrl+-</kbd></button>
+        <button id="fit-menu">Fit Waveform<kbd>Ctrl+0</kbd></button>
+      </div></div>
+    <div class="menu"><button class="menu-title">Tools</button>
+      <div class="menu-items">
+        <button id="notes-menu" disabled>Show or Hide Notes</button>
+        <button id="drums-menu" disabled>Show or Hide Drums</button>
+        <button id="split-tools" disabled>Split Instruments…</button>
+        <button id="beat-menu" disabled>Beat…</button>
+        <button id="tap-menu" disabled>Tap Tempo…</button>
+        <button id="ireal-chart" disabled>Add an iReal Pro Chart…</button>
+        <button id="ireal-library-menu">Load or Update an iReal Pro Library…</button>
+        <button id="drums-find" disabled>Drums</button>
+        <button id="youtube-menu">YouTube…</button>
+        <button id="pedals-menu">Foot Pedals…</button>
+        <button class="desk" disabled>Convert Video for Playback…</button>
+      </div></div>
+    <div class="menu"><button class="menu-title">Splits</button>
+      <div class="menu-items">
+        <button id="split-button" disabled>Split Instruments…</button>
+        <button id="split-best" title="Split with the four specialised networks (drums, bass, other, vocals): cleaner parts, about four times slower">Split Again at Best Quality…</button>
+        <button id="split-perc" disabled>Split Percussive Sounds (dance, hand drums)…</button>
+        <button id="leads-menu" title="Makes a backing track by taking the soloists out (Hot Club guitar and violin, or horns with piano, bass and drums)">Take Out the Lead Instruments (backing track)…</button>
+        <button id="keep-original" disabled>Keep the Original in the Selection</button>
+        <button id="clear-kept" disabled>Take Out Every Kept Stretch</button>
+        <button id="mixer-menu" disabled>Show Mixer</button>
+        <button id="export-stems" disabled>Export Stems…</button>
+      </div></div>
+    <div class="menu"><button class="menu-title">Help</button>
+      <div class="menu-items">
+        <button id="learning-menu" class="check">Learning Mode (hover over anything to see what it does)</button>
+        <hr>
+        <button id="help-button">Keyboard Shortcuts</button>
+        <button id="about-button">About SlowDreamer</button>
+      </div></div>
+  </nav>
+  <span class="grow"></span>
+  <!-- the desktop's top right: the project, the tool buttons, then Side by side and Full screen -->
+  <span class="corner">
+    <span class="plain">Project:</span>
+    <select id="project" title="Switch to a track you've had open"><option id="title" value="">(none)</option></select>
+    <button id="analyze-button" disabled title="Find the notes, split the instruments">Analyze</button>
+    <button id="beat-button" disabled title="Find the beat, or check and correct it">Beat</button>
+    <button id="pop-button" disabled title="The video in a window of its own, which stays on top">Pop Out Video</button>
+    <button id="youtube-button" title="YouTube's own player with SlowDreamer's speed, loops and markers">YouTube</button>
+    <button id="side-button" disabled title="Waveform and controls on the left, video on the right">Side by side</button>
+    <button id="full-button">Full screen</button>
+  </span>
+</header>
+
+<main id="main">
+  <div id="drop" class="drop">
+    <img src="icon.png" alt="" class="drop-icon">
+    <p><strong>Drop a song or video here</strong>, or choose <em>File → Open</em>.</p>
+    <p><button id="open-big" class="primary">Open a song or video…</button></p>
+    <p class="soft">Everything stays on your computer: nothing you open is uploaded.</p>
+    <h3 id="recent-head" class="hidden">Open again</h3>
+    <div id="recent" class="recent"></div>
+  </div>
+
+  <section id="video-box" class="video-box hidden">
+    <canvas id="video-canvas"></canvas>
+    <video id="video" muted playsinline preload="auto"></video>
+    <div id="zoom-box" class="zoom-box hidden"></div>
+    <button id="zoom-out" class="zoom-out hidden" title="Back to the full picture (Esc)">×</button>
+    <div class="video-hint" id="video-hint">Drag a box to zoom · wheel zooms · right drag moves · Esc resets</div>
+  </section>
+
+  <section id="trainer" class="trainer hidden"></section>
+
+  <div id="grip" class="grip hidden" title="Drag to share the room"><span></span></div>
+
+  <section id="wave-area" class="wave-area hidden">
+    <div id="wave-box" class="wave-box"><canvas id="wave"></canvas></div>
+    <div id="wave-scroll" class="scrollbar"><div></div></div>
+  </section>
+
+
+  <section id="controls" class="controls hidden">
+    <!-- the desktop's groups, left to right: playing and zoom, speed, pitch, snap, the time -->
+    <span class="group">
+      <button id="play" title="Play (Space)">Play</button>
+      <button id="pause" disabled>Pause</button>
+      <button id="stop" class="hidden">Stop</button>
+      <button id="trim-button" class="hidden" title="Drag across the waveform to choose the part to keep, then Commit Trim">Commit Trim</button>
+      <button id="zoom-out-wave" class="small" title="Zoom out (all the way shows the whole track)">−</button>
+      <button id="zoom-in-wave" class="small" title="Zoom in">+</button>
+      <span id="wave-zoom" class="plain">1.0x</span>
+    </span>
+    <span class="group">
+      <span id="speed-label" class="plain">Speed</span>
+      <input id="speed" type="range" min="10" max="190" step="5" value="100" title="Drag in 5% steps • click the handle to return to 100%">
+      <span class="speed-wrap">
+        <button id="speed-button" title="Open the larger speed control for 1% steps">100%</button>
+        <div id="speed-pop" class="pop hidden">
+          <input id="speed-fine" type="range" min="10" max="190" step="1" value="100">
+          <span id="speed-fine-text">100%</span>
+          <button id="speed-reset">Reset to 100%</button>
+        </div>
+      </span>
+      <span id="speed-pct-box" class="spin hidden"><input id="speed-box" type="number" min="10" max="190" step="1" value="100" title="Speed as a percentage of the original tempo"><span id="speed-unit">%</span></span>
+      <button id="trainer-button" disabled title="Practise the loop from slow up to a target speed, or round the keys">Trainer</button>
+      <label class="check" title="Count one or two bars of clicks before the music starts (needs a beat)"><input type="checkbox" id="count-in"> Count in</label>
+      <select id="count-bars" title="How many bars to count in"><option value="1">1 bar</option><option value="2">2 bars</option></select>
+    </span>
+    <span class="group">
+      <span class="plain">Pitch</span>
+      <span class="spin"><input id="pitch" type="number" min="-12" max="12" step="1" value="0" title="Half steps"><span>st</span></span>
+      <span class="hidden"><button id="pitch-down"></button><button id="pitch-up"></button><span id="pitch-text"></span><span id="bpm-text"></span><button id="tap"></button></span>
+      <span class="cents-wrap">
+        <button id="cents-button" title="Open the fine pitch control">Cents 0¢</button>
+        <div id="cents-pop" class="pop hidden">
+          <input id="cents" type="range" min="-99" max="99" step="1" value="0" title="Fine tuning in cents (click the handle to reset)">
+          <span id="cents-text">+0 cents</span>
+        </div>
+      </span>
+    </span>
+    <span class="group spread">
+      <label class="check" title="Selections on the waveform start and end on beats (needs a beat)"><input type="checkbox" id="snap" disabled> Snap to beat</label>
+    </span>
+    <span class="group spread">
+      <span id="time" class="time">0:00.0 / 0:00.0</span>
+      <button id="metronome-button" disabled title="A metronome of its own, starting at the track's tempo">Metronome</button>
+    </span>
+  </section>
+
+  <div id="mixer-grip" class="grip hidden" title="Drag to share the room with the mixer (double-click resets)"><span></span></div>
+  <!-- the bottom panels, as the desktop's docks: the notes (score) with the mixer at its right -->
+  <div id="bottom" class="bottom hidden">
+    <section id="notes" class="notes hidden">
+      <div class="notes-row">
+        <button id="view-piano">Piano</button>
+        <button id="view-staff">Staff</button>
+        <button id="score-zoom-out" class="small" title="Zoom out: more of the score fits, and it scrolls more slowly">−</button>
+        <button id="score-zoom-in" class="small" title="Zoom in on the score">+</button>
+        <label class="check" title="Write every note on the grid of the smallest note chosen"><input type="checkbox" id="quantize"> Quantize</label>
+        <select id="quantize-sub" class="hidden" title="The smallest note written"><option value="2">8th notes</option><option value="4" selected>16th notes</option><option value="16">Even subdivisions (light)</option></select>
+        <span class="dd"><button id="tuning-button">Tuning ▾</button><div id="tuning-menu" class="drop-menu hidden"></div></span>
+        <span class="dd"><button id="filters-button">Filters ▾</button><div id="filters-menu" class="drop-menu hidden"></div></span>
+        <span class="dd"><button id="notation-button">Notation options ▾</button>
+          <div id="notation-menu" class="drop-menu hidden">
+            <label>Written <select id="nt-written"><option value="0">As heard (concert pitch)</option><option value="12">Guitar or bass guitar: written an octave higher</option></select></label>
+            <label title="With one clef, every note goes on that staff">Clefs <select id="nt-clef"><option value="both">Treble and bass</option><option value="treble">Treble only</option><option value="bass">Bass only</option></select></label>
+            <label>Key signature <select id="nt-key"><option value="0">C major / A minor</option><option value="1">G major / E minor</option><option value="2">D major / B minor</option><option value="3">A major / F# minor</option><option value="4">E major / C# minor</option><option value="5">B major / G# minor</option><option value="6">F# major / D# minor</option><option value="-1">F major / D minor</option><option value="-2">Bb major / G minor</option><option value="-3">Eb major / C minor</option><option value="-4">Ab major / F minor</option><option value="-5">Db major / Bb minor</option><option value="-6">Gb major / Eb minor</option></select></label>
+            <label class="check"><input type="checkbox" id="nt-bars"> Bar lines (off: beats only, for music without steady bars)</label>
+            <label class="check"><input type="checkbox" id="nt-stems"> No stems</label>
+          </div></span>
+        <span class="dd"><button id="advanced-button">Advanced ▾</button>
+          <div id="advanced-menu" class="drop-menu hidden">
+            <label class="check" title="The vocals are split from the beat, and each syllable of the rap (or speech) is written on the nearest note, on the beat and in bars like any other part. Turn off for the usual notes."><input type="checkbox" id="adv-hiphop"> Hip hop mode: notate the rap</label>
+            <label class="check" title="The pitch line on a tall staff with a guide for every semitone and quarter tone: speech, bird song, melisma and microtonal music"><input type="checkbox" id="adv-micro"> Microtonal mode</label>
+            <label class="check" title="Microtonal mode with its notes on, one a syllable at the syllable's middle pitch"><input type="checkbox" id="adv-speech"> Speech mode (Microtonal, a note a syllable)</label>
+          </div></span>
+        <button id="score-export">Export…</button>
+        <button id="full-score-button" title="The whole score on printable pages (Print or Save as PDF)">Full score…</button>
+        <label class="check" title="Dotted lines on the score at every beat"><input type="checkbox" id="show-beats"> Show beats</label>
+        <span class="stacked"><label class="check"><input type="checkbox" id="chords-ireal" checked> iReal Pro chords</label><label class="check"><input type="checkbox" id="chords-found" checked> SlowDreamer chords</label></span>
+        <span class="grow"></span>
+        <span id="notes-status" class="soft"></span>
+        <button id="notes-hide" title="Hide this panel. Show or Hide Notes brings it back.">▾ Hide</button>
+      </div>
+      <div class="score-row">
+        <canvas id="score"></canvas>
+        <div id="micro" class="micro hidden">
+          <div class="micro-row">
+            <label>Follow <select id="micro-follow" title="What to follow. On a full band, split the instruments first and follow the voice or the soloist."><option value="whole">Whole recording</option></select></label>
+            <label class="check" title="Round the line into notes, for microtonal music and to print or export"><input type="checkbox" id="micro-notes"> Notes</label>
+            <select id="micro-write" title="How the notes are written: quarter-tone sharps and flats as in classical scores, Arabic maqam accidentals, or the nearest semitone with the cents it's off written above"><option value="stein">Quarter tones (Stein-Zimmermann)</option><option value="arabic">Arabic maqam quarter tones</option><option value="plain">Semitones</option><option value="cents">Semitones with cents</option></select>
+            <label class="check" title="Speech and rap: one note a syllable, at the syllable's middle pitch, instead of a note for every turn of the voice"><input type="checkbox" id="micro-speech"> Speech</label>
+            <label class="check" title="Draw the pitch as a black line one staff space tall, like a long note, thinning where the pitch moves fast. The staff grows taller so small changes show."><input type="checkbox" id="micro-band"> Note-high line</label>
+            <select id="micro-bars"><option value="beat">Bar lines from the beat</option><option value="none">No bar lines</option><option value="seconds">A bar line every…</option></select>
+            <input id="micro-seconds" type="number" min="0.25" max="60" step="0.5" value="5" class="hidden" title="Seconds between bar lines"> 
+            <span id="micro-status" class="soft"></span>
+          </div>
+          <div id="micro-staves" class="micro-staves"></div>
+        </div>
+        <button id="mixer-switch" class="mixer-switch" title="Open or close the mixer"><span></span></button>
+      </div>
+      <div id="drums-row" class="drums-row hidden"><canvas id="drum-grid"></canvas></div>
+      <div id="score-scroll" class="scrollbar" title="While paused, drag to move through the score"><div></div></div>
+    </section>
+    <section id="mixer" class="mixer hidden"></section>
+  </div>
+</main>
+
+<div id="full-score" class="full-score hidden">
+  <div class="fs-bar"><strong id="fs-title">Full score</strong><span class="grow"></span><span id="fs-count" class="soft"></span>
+    <button id="fs-print" title="Print, or choose Save as PDF in the print box">Print or save as PDF…</button><button id="fs-close">Close</button></div>
+  <div id="fs-pages" class="fs-pages"></div>
+</div>
+<div id="learn-tip" class="learn-tip hidden"></div>
+<footer class="statusbar"><span id="hint" class="hint"></span><span class="grow"></span><span id="status" class="status"></span></footer>
+
+<dialog id="split-dialog">
+  <h2>Split the instruments</h2>
+  <p>SlowDreamer can split the recording into <strong>drums, bass, guitar, piano, vocals and everything else</strong>, so you can turn parts down, take one out, or hear one alone.</p>
+  <div id="split-download">
+    <p>This needs the splitter: a <strong id="split-size">55 MB</strong> download, made by Meta (Demucs). It's only downloaded if you choose to, it's kept in this browser for next time, and you can delete it here whenever you like.</p>
+  </div>
+  <p id="split-ready" class="hidden">The splitter is downloaded and ready.</p>
+  <p class="soft">Splitting runs on your own computer. It can take a few minutes for a whole song, longer on an older computer. You can keep practising while it works.</p>
+  <div class="choices">
+    <label><input type="radio" name="split-what" value="whole" checked> The whole track</label>
+    <label><input type="radio" name="split-what" value="selection" id="split-selection-choice"> Just the selection (quicker)</label>
+  </div>
+  <div class="dialog-buttons">
+    <button id="split-forget" class="hidden">Delete the splitter</button>
+    <span class="grow"></span>
+    <button id="split-cancel">Not now</button>
+    <button id="split-go" class="primary">Download and split</button>
+  </div>
+</dialog>
+
+<dialog id="help-dialog">
+  <h2>Shortcuts</h2>
+  <p>Space: play / pause<br>
+  Ctrl+O: open a song or video (or drag it onto the window)<br>
+  S: add a section marker<br>
+  Left / Right: step one frame<br>
+  F11: full screen, Esc: leave full screen or zoom<br>
+  Video: left drag zooms, right drag moves, wheel zooms, Ctrl+Z / Ctrl+Y go back and forward</p>
+  <p>Waveform:<br>
+  &nbsp; Click: jump there<br>
+  &nbsp; Drag across: make a loop<br>
+  &nbsp; Drag the middle of a loop: move it<br>
+  &nbsp; Drag a loop edge: change its start or end<br>
+  &nbsp; Mouse wheel: zoom<br>
+  &nbsp; Click the pink band between two section markers: loop that section<br>
+  &nbsp; Shift+click a band: add every section up to it</p>
+  <p>Speed slider: 5% steps; click its handle to return to 100%</p>
+  <div class="dialog-buttons"><span class="grow"></span><button id="help-close" class="primary">OK</button></div>
+</dialog>
+
+<dialog id="recent-dialog">
+  <h2>Recent tracks</h2>
+  <p class="soft">Kept in this browser with their splits, so they open again with one click. Forgetting one here doesn't touch the file on your computer.</p>
+  <div id="recent-list" class="recent"></div>
+  <p id="recent-usage" class="soft"></p>
+  <div class="dialog-buttons"><span class="grow"></span><button id="recent-close" class="primary">Close</button></div>
+</dialog>
+
+<dialog id="tap-dialog">
+  <h2>Tap Tempo</h2>
+  <p>Tap along with the beat, four times or more.</p>
+  <p><button id="tap-big" class="primary tap-big">Tap</button></p>
+  <p id="tap-result" class="soft"></p>
+  <div class="dialog-buttons"><span class="grow"></span><button id="tap-close" class="primary">Done</button></div>
+</dialog>
+
+<dialog id="analyze-dialog">
+  <h2>Analyze</h2>
+  <label class="check"><input type="checkbox" id="analyze-notes" checked> <strong>Find the notes</strong></label>
+  <p class="soft">Writes what's played on a staff (and the Piano view), using the same note finder as the desktop app. It runs on your own computer and takes a few seconds a minute of music.</p>
+  <label class="check"><input type="checkbox" id="analyze-beat" checked> <strong>Find the beat</strong></label>
+  <p class="soft">The tempo, beats and bars, so the speed can be set in BPM, loops can snap to beats and the beat can be played along. The first time it downloads the beat finder (41 MB), kept in this browser.</p>
+  <label class="check"><input type="checkbox" id="analyze-split"> <strong>Split the instruments</strong></label>
+  <p class="soft">Drums, bass, guitar, piano, vocals and the rest, each with its own fader in the mixer. Needs the splitter download the first time.</p>
+  <label class="check"><input type="checkbox" id="analyze-drums"> <strong>Find the drums</strong></label>
+  <p class="soft">Bass drum, snare, toms, hi-hat, ride and crash, on a grid under the score. Works best on the drum part once the instruments are split.</p>
+  <div class="dialog-buttons"><span class="grow"></span><button id="analyze-cancel">Cancel</button><button id="analyze-go" class="primary">Analyze</button></div>
+</dialog>
+
+<dialog id="beat-dialog">
+  <h2>Beat</h2>
+  <p id="beat-bpm" class="big-line">Finding the beat…</p>
+  <div class="row">
+    <span>Tempo is wrong?</span>
+    <button id="beat-half" title="The beat found is twice too fast: keep every other beat">½×  Half the tempo</button>
+    <button id="beat-double" title="The beat found is half the real tempo: add a beat between each">2×  Double the tempo</button>
+  </div>
+  <p class="soft">To fix one stretch, right-click it on the waveform: set beat 1 there, or tap the tempo where it's clear.</p>
+  <div class="row">
+    <span>Time signature</span>
+    <select id="beat-meter" title="In 6/8, 9/8 and 12/8 the beat is the dotted quarter: tap or count one for every three eighth notes"></select>
+  </div>
+  <label class="check" title="Sounds the mapped beat over the music, with beat 1 of each bar accented"><input type="checkbox" id="beat-play"> Play the beat (accent on beat 1)</label>
+  <div class="row">
+    <button id="beat-tap-down" class="strong" title="Tap a button on beat 1 along with the music, for as many bars as you like">Tap the downbeat</button>
+    <button id="beat-tap-tempo" class="strong" title="Tap along with the beat where it's clear; the beat is followed from there both ways">Tap the tempo</button>
+  </div>
+  <div class="row">
+    <button id="beat-again">Find the beat again from scratch</button>
+    <button id="beat-remove">Remove the beat (back to Speed %)</button>
+  </div>
+  <div class="dialog-buttons"><span class="grow"></span><button id="beat-done" class="primary">Done</button></div>
+</dialog>
+
+<dialog id="beat-tap-dialog">
+  <h2 id="beat-tap-title">Tap the tempo</h2>
+  <p id="beat-tap-help" class="soft">Play the music and tap along with the beat (the button, or any key), where it's clear.</p>
+  <p><button id="beat-tap-big" class="primary tap-big">Tap</button></p>
+  <p id="beat-tap-result" class="soft"></p>
+  <div class="dialog-buttons"><button id="beat-tap-play">Play</button><span class="grow"></span><button id="beat-tap-cancel">Keep the guess</button><button id="beat-tap-use" class="primary">Use my taps</button></div>
+</dialog>
+
+<div id="context-menu" class="context-menu hidden"></div>
+
+<dialog id="metronome-dialog" class="metronome-dialog"></dialog>
+
+<dialog id="ireal-dialog">
+  <h2>iReal Pro chart</h2>
+  <p class="soft">Choose the tune. It's lined up with the bars and the chords found in the recording.</p>
+  <div class="row"><input id="ireal-search" type="search" placeholder="Search the library" style="flex:1"></div>
+  <select id="ireal-list" size="10" style="width:100%"></select>
+  <p id="ireal-status" class="soft"></p>
+  <div class="dialog-buttons"><button id="ireal-file">Another file…</button><span class="grow"></span><button id="ireal-cancel">Cancel</button><button id="ireal-use" class="primary">Use this chart</button></div>
+  <input id="ireal-input" type="file" accept=".html,.htm,.txt" class="hidden">
+</dialog>
+
+<dialog id="leads-dialog" class="leads-dialog">
+  <h2>Take out the lead instruments</h2>
+  <p>Makes a backing track by taking the soloists out. Say where each one solos: type the times (like 0:18-1:40, 2:55-3:16), or select it on the waveform and press Add the selection.<br><span id="leads-time" class="soft">It takes a long time (about 20 to 30 minutes for a three-minute tune on the desktop app), in the background.</span></p>
+  <label class="check"><input type="radio" name="leads-kind" value="hotclub" checked> A guitar and violin band (Hot Club, Django Reinhardt)</label>
+  <label class="check"><input type="radio" name="leads-kind" value="horns"> Horns with piano, bass and drums (Miles Davis, Tenor Madness)</label>
+  <div id="leads-hot" class="leads-grid">
+    <span>Lead guitar solos:</span><input id="leads-guitar" placeholder="e.g. 0:18-1:40, 2:55-3:16"><button data-add="leads-guitar">Add the selection</button>
+    <span>Violin solos:</span><input id="leads-violin" placeholder="e.g. 0:18-1:40, 2:55-3:16"><button data-add="leads-violin">Add the selection</button>
+    <p class="soft wide">The lead guitar comes out well. Some violin is left in the violin solos, mostly high notes. Where the guitar and violin play the tune together they stay in. Tested on 1930s records.</p>
+  </div>
+  <div id="leads-horns" class="leads-grid hidden">
+    <span>Piano solos:</span><input id="leads-piano" placeholder="e.g. 0:18-1:40, 2:55-3:16"><button data-add="leads-piano">Add the selection</button>
+    <select id="leads-horn0"><option selected>Trumpet</option><option>Cornet</option><option>Flugelhorn</option><option>Alto sax</option><option>Tenor sax</option><option>Soprano sax</option><option>Baritone sax</option><option>Clarinet</option><option>Trombone</option></select><input id="leads-horn0-times" placeholder="where it solos"><button data-add="leads-horn0-times">Add the selection</button>
+    <select id="leads-horn1"><option>Trumpet</option><option>Cornet</option><option>Flugelhorn</option><option>Alto sax</option><option selected>Tenor sax</option><option>Soprano sax</option><option>Baritone sax</option><option>Clarinet</option><option>Trombone</option><option>(none)</option></select><input id="leads-horn1-times" placeholder="where it solos"><button data-add="leads-horn1-times">Add the selection</button>
+    <p class="soft wide">The horns come out well and get parts of their own. The piano part has some horn left in it, so it's meant to be heard with the bass and drums, as the backing.</p>
+  </div>
+  <p id="leads-problem" class="problem"></p>
+  <div class="buttons"><button id="leads-cancel">Cancel</button><button id="leads-go">Start</button></div>
+</dialog>
+<dialog id="micro-export-dialog">
+  <h2>Export</h2>
+  <label class="check"><input type="radio" name="micro-kind" value="pdf" checked> PDF of the pitch line (print, or Save as PDF)</label>
+  <label class="check"><input type="radio" name="micro-kind" value="xml"> MusicXML of the notes (quarter tones)</label>
+  <p class="soft" id="micro-export-note"></p>
+  <div class="buttons"><button id="micro-export-cancel">Cancel</button><button id="micro-export-go">Save</button></div>
+</dialog>
+<dialog id="score-export-dialog">
+  <h2>Export the score</h2>
+  <label class="check"><input type="radio" name="score-kind" value="xml-bars" checked> MusicXML with bars (for MuseScore, Finale, Sibelius, Guitar Pro)</label>
+  <label class="check"><input type="radio" name="score-kind" value="xml-notes"> MusicXML, notes only</label>
+  <label class="check"><input type="radio" name="score-kind" value="midi-bars"> MIDI, quantized with bars</label>
+  <label class="check"><input type="radio" name="score-kind" value="midi-played"> MIDI, as played</label>
+  <div class="row"><span>Smallest note:</span><select id="score-sub"><option value="2">8th notes</option><option value="4" selected>16th notes</option></select></div>
+  <p id="score-export-note" class="soft"></p>
+  <div class="dialog-buttons"><span class="grow"></span><button id="score-export-cancel">Cancel</button><button id="score-export-go" class="primary">Export…</button></div>
+</dialog>
+
+<dialog id="pedals-dialog">
+  <h2>Foot Pedals</h2>
+  <p class="soft">Press Set, then the pedal (a MIDI pedal, or one that types a key). Bluetooth MIDI pedals work once Windows has paired them; the browser asks once to use MIDI devices.</p>
+  <div id="pedal-rows"></div>
+  <p id="pedal-heard" class="soft"></p>
+  <p id="pedal-devices" class="soft"></p>
+  <div class="dialog-buttons"><button id="pedals-look">Look again</button><span class="grow"></span><button id="pedals-close" class="primary">Done</button></div>
+</dialog>
+
+<dialog id="export-dialog">
+  <h2>Export</h2>
+  <p id="export-what"></p>
+  <div id="export-times-row" class="row"><span>Number of times to play it:</span><input id="export-times" type="number" min="2" max="1000" value="4"></div>
+  <label class="check"><input type="checkbox" id="export-current" checked> <span id="export-current-text">Use current speed and pitch</span></label>
+  <label class="check" id="export-mix-row"><input type="checkbox" id="export-mix" checked> Use the mixer's sound (the parts as you hear them)</label>
+  <p class="soft">The browser saves a WAV file (sound only, for videos too) to your Downloads folder.</p>
+  <p id="export-progress" class="soft"></p>
+  <div class="dialog-buttons"><span class="grow"></span><button id="export-cancel">Cancel</button><button id="export-go" class="primary">Export…</button></div>
+</dialog>
+
+<dialog id="settings-dialog">
+  <h2>Settings</h2>
+  <h3>General</h3>
+  <label class="check"><input type="checkbox" id="set-prepare"> Prepare note guesses in the background when a file opens</label>
+  <p id="set-storage" class="soft"></p>
+  <button id="set-storage-open">Storage…</button>
+  <h3>Behaviors</h3>
+  <label class="check"><input type="checkbox" id="set-beat-half" checked> Clicking one beat on the score selects it and repeats it at half speed (to hear single notes)</label>
+  <h3>Speaker delay</h3>
+  <p class="soft">Bluetooth speakers and headphones play the sound a little late. Set how late, so the playhead, the score and tapping line up with what you hear.</p>
+  <div class="row"><input id="set-delay" type="number" min="0" max="500" step="5" value="0"><span>ms</span></div>
+  <div class="dialog-buttons"><span class="grow"></span><button id="settings-close" class="primary">OK</button></div>
+</dialog>
+
+<dialog id="about-dialog">
+  <h2>About SlowDreamer</h2>
+  <p>SlowDreamer (web)</p>
+  <p class="soft">Note finding: Basic Pitch by Spotify (Apache 2.0). Beat finding: Beat This! by JKU Linz (MIT). Music font: Bravura (SIL Open Font Licence).</p>
+  <p><a href="https://paulmcevoyguitars.com/software.html" target="_blank" rel="noopener">Paul McEvoy Guitars: software</a></p>
+  <div class="dialog-buttons"><span class="grow"></span><button id="about-close" class="primary">OK</button></div>
+</dialog>
+
+<div id="toast" class="toast hidden"></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -2,6 +2,33 @@
 
 Newest first. This file goes in every zip shared with testers.
 
+## 2.10.91 (26 December 2026)
+- The Analyze, Split and Django windows stay open beside the song: select on the waveform, play and loop while they're open.
+- One "Analyze and Split" menu instead of two, and its window opens with each track (untick "Show this when a track opens" to stop that). It replaces the opening question; closing it analyzes nothing.
+- Backing track: only the horns that solo on the record are listed. Remove takes one off, Add another horn puts one on.
+
+## 2.10.90 (23 December 2026)
+- **New: one Analyze window for everything.** The Analyze button (and the new **Analyze** menu at the top) opens one window with a section each for the beat, the notes, splitting, the drums, the special modes and the AI helper. Each section says what it does and whether it's done, still working or not yet started, and has its own buttons.
+- **All four note finders side by side** (Standard, Guitar, Jazz, Horn) in the Notes section: see which ones are already found for this song, switch between them, or delete one's notes.
+- The Split section has the three plain choices (separate the instruments, make a backing track, pull out the rhythm), plus split again at best quality, the mixer and saving the parts.
+- Tick the sections you want and press **Start** to run them in order, for the whole track, a section first, or only a section.
+- Each item in the Analyze menu opens the window at its own section. The old menu items still work.
+- **New: a Django menu** with splits made for Django Reinhardt's records: Django's solo alone, the violin (or clarinet) solo alone, the backing track without them, and the rhythm guitars alone. Say where the solos are; the first takes about 20 to 30 minutes, then the others are ready at once. Django's solo gets an extra clean-up that turns the rhythm guitar and bass right down (the "D" version from Dinette), and his solo becomes the selection, so Play and Export give just the solo. Also in the Analyze window's Split section.
+- **Export says how long the file will be**, worked out from the number of repeats and the speed, and updates as you change them.
+- **Export asks the format:** MP4 video, MP3, WAV, FLAC or M4A. A video can be saved as MP3 (just its sound). Your last choice is remembered.
+
+## 2.10.89 (17 December 2026)
+- **Foot pedal:** reconnecting a Bluetooth pedal and pressing it could close the app. Fixed.
+- **New: Select full measures** (under Snap to beat). A drag selects whole bars counted from the beat it starts on: start on beat 2 and drag into beat 3, and it runs to beat 2 of the next bar. Works in any time signature, on the score and the waveform.
+- Whole-bar selections on the score now fill from bar line to bar line, with no white sliver.
+- Dragging the edge of a score selection no longer races off: the score holds still while you drag, and past the edge it moves one bar at a time at a steady pace.
+- After a split, the first score stays on screen until every instrument's notes are found; then the split score takes over in one go.
+- **New: right-click an instrument's staff > Notation options (that instrument).** Its clef, written an octave up or not, and for guitars and basses its own tab, without changing the other instruments.
+- **Trainer:** tempos show decimals when the steps are smaller than a whole beat (100.5), and "Faster by" can be a half or a tenth of a beat.
+- **New: right-click the score > Place first bar of iReal Pro chart here.** Puts the first bar of the chart's form (not the pickup) on that bar.
+- **New: one Split window.** Splits > Split Instruments (and Take Out the Lead Instruments, and the mixer's Split button) open one window with three plain choices: Separate the instruments, Make a backing track, Pull out the rhythm. Each says what it does and roughly how long it takes, with Quick or Best quality and "Do my selection first".
+- **New: the helper**, on the right of the Split window. Type what you want to hear ("take out the sax but keep the piano solo at 2:10") and it fills in the choices for you to check before pressing Start. It can also set parts to start muted and stretches where the untouched recording plays. It uses an AI you choose (Claude, ChatGPT or DeepSeek) with your own key from that company: press Set up, choose the AI, paste the key, and choose the cheaper model (the default, plenty for this) or the best one. The key is kept in Windows' own password store. Only your words and the track's name, length, tempo and section times are sent; never the sound. The splitting itself still runs on your computer.
+
 ## 2.10.88 (9 December 2026): open source
 - **SlowDreamer is now free and open source**, under the GNU General Public License v3. The code is on GitHub.
 - The trial screen, the purchase code and the 14-day limit on test versions are gone.

@@ -297,7 +297,8 @@ TEXTS = {'Project': 'Choose a project (a set of songs you keep together), make a
  'Edit': 'Trim, loop and marker commands, and stepping a video frame by frame.',
  'View': 'Full screen, the video in its own window or beside the score, storage, and waveform zoom.',
  'Tools': 'Notes, drums, instrument splitting, the beat, YouTube and video converting.',
- 'Splits': 'Splitting the recording into instruments, the mixer, and saving each instrument as its own file.',
+ 'Analyze and Split': 'Everything the program can work out about the track: the beat, the notes, splitting the recording into '
+                      'instruments, backing tracks, the drums, the mixer, and saving each instrument as its own file.',
  'Help': 'Keyboard shortcuts, Learning mode, and which version this is.',
  'Learning Mode': 'While ticked, holding the mouse over anything shows what it does, as here. Untick it to go back '
                   'to the usual short tips.'}

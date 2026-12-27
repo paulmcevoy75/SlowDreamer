@@ -1,0 +1,7 @@
+jazz_notes2.onnx: SlowDreamer's second jazz solo note finder ("Horn (test)"), a small network made for SlowDreamer, part of SlowDreamer
+under the GPL v3 or later; the same file as the desktop app's src/assets/jazz_notes2.onnx.
+
+Contains information from the Weimar Jazz Database, which is made available under the Open Database License (ODbL)
+v1.0 (https://opendatacommons.org/licenses/odbl/1-0/). The Weimar Jazz Database is by the Jazzomat Research Project,
+Hochschule für Musik Franz Liszt Weimar (M. Pfleiderer, K. Frieler, J. Abeßer, W.-G. Zaddach and B. Burkhart, eds.,
+"Inside the Jazzomat", 2017). This finder is a Produced Work under the ODbL. No recordings are included here.

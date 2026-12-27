@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Score pages test</title>
+<style>
+  body { font: 14px "Segoe UI", sans-serif; background: #45475a; color: #eee; margin: 16px; }
+  .score-page { width: 100%; max-width: 820px; height: auto; display: block; margin: 0 0 16px; box-shadow: 0 2px 8px #0008; }
+  button { margin-right: 8px; }
+</style>
+</head>
+<body>
+<!-- Full score pages from a made-up tune (four parts, one silent) and from a real dump (web/_test/autumn.json). -->
+<p>
+  <button id="synthetic">Made-up tune</button>
+  <button id="real">Real dump (autumn.json)</button>
+  <button id="print">Print these pages</button>
+  <span id="status"></span>
+</p>
+<div id="pages"></div>
+<script type="module">
+import { scorePages, printPages, scoreFontReady } from "../js/score-pages.js";
+
+const status = document.getElementById("status"), holder = document.getElementById("pages");
+let shown = [];
+function show(pages, note) {
+  holder.replaceChildren(...pages);
+  shown = pages;
+  status.textContent = `${pages.length} page(s). ${note || ""}`;
+}
+
+// A made-up tune at 100 BPM: quarters, eighths, 16ths, triplets, dotted notes, ties, rests, accidentals, chords.
+function synthetic() {
+  const beat = 0.6, beats = Array.from({ length: 80 }, (_, i) => i * beat);
+  const ones = beats.map((_, i) => i).filter((i) => i % 4 === 0);
+  const at = (pos, len, midi) => [pos * beat, (pos + len) * beat * 0.98 + 0.02 * pos * beat, midi, 0.9, 0.9, 0];
+  const melody = [], piano = [], bass = [], hits = [];
+  const tune = [[0, 1, 67], [1, 0.5, 69], [1.5, 0.5, 71], [2, 1, 72], [4, 1.5, 74], [5.5, 0.5, 73], [6, 2, 71],
+    [8, 0.25, 76], [8.25, 0.25, 75], [8.5, 0.25, 72], [8.75, 0.25, 71], [9, 0.5, 69], [10, 1, 67], [11, 0.5, 64], [11.5, 0.5, 62],
+    [12, 3, 60], [16, 1 / 3, 79], [16 + 1 / 3, 1 / 3, 81], [16 + 2 / 3, 1 / 3, 83], [17, 1, 84], [18, 0.5, 78], [19, 2, 77],
+    [22, 2, 89], [24, 1, 91], [25, 1, 93], [27, 1, 66], [28, 4, 65]];
+  for (const [p, l, m] of tune) melody.push(at(p, l, m));
+  for (let bar = 0; bar < 16; bar++) {
+    const root = [48, 53, 55, 48][bar % 4];
+    for (const m of [root + 12, root + 16, root + 19]) piano.push(at(bar * 4, 2, m), at(bar * 4 + 2, 2, m + (bar % 2)));
+    for (let b = 0; b < 4; b++) bass.push(at(bar * 4 + b, 0.9, root - 12 + [0, 4, 7, 5][b]));
+    for (let b = 0; b < 4; b++) {
+      hits.push({ time: (bar * 4 + b) * beat, drum: "ride", strength: 0.6 }, { time: (bar * 4 + b + 2 / 3) * beat, drum: "ride", strength: 0.4 });
+      if (b % 2) hits.push({ time: (bar * 4 + b) * beat, drum: "hihat", strength: 0.5 });
+      if (b === 0 || b === 2) hits.push({ time: (bar * 4 + b) * beat, drum: "kick", strength: 0.8 });
+      if (bar % 4 === 3 && b === 3) hits.push({ time: (bar * 4 + b + 0.5) * beat, drum: "snare", strength: 0.8 });
+    }
+  }
+  const chords = [[0, "C"], [4 * beat, "Fmaj7"], [8 * beat, "G7"], [10 * beat, "B♭7"], [12 * beat, "C"]];
+  return scorePages({
+    title: "Made-up tune", beats, ones, perBar: 4, chords,
+    parts: [{ name: "Vocals", notes: melody, clefs: "treble" }, { name: "Guitar", notes: [], clefs: "treble" },
+      { name: "Piano", notes: piano, clefs: "both" }, { name: "Bass", notes: bass, clefs: "bass" },
+      { name: "Drums", clefs: "drums", hits }],
+  });
+}
+
+async function real() {
+  const response = await fetch("../_test/autumn.json");
+  if (!response.ok) { status.textContent = "No web/_test/autumn.json here."; return; }
+  const dump = await response.json();
+  const started = performance.now();
+  const pages = scorePages({ title: "Autumn (real dump)", beats: dump.beats, ones: dump.bars, perBar: 4, compound: !!dump.compound,
+    parts: [{ name: "Piano", notes: dump.notes, clefs: "both" }], chords: true });
+  show(pages, `Laid out in ${Math.round(performance.now() - started)} ms.`);
+}
+
+document.getElementById("synthetic").onclick = () => show(synthetic());
+document.getElementById("real").onclick = () => real();
+document.getElementById("print").onclick = () => printPages(shown);
+await scoreFontReady();
+const which = new URLSearchParams(location.search).get("dump");
+if (which) await real(); else show(synthetic());
+</script>
+</body>
+</html>

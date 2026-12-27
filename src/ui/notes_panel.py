@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.features.chords import find_chords
+from src.features.measures import full_measures as measures_span
 from src.features.midi import write_midi
 from src.features.instruments import ANY_INSTRUMENT, BASSES, BY_NAME, FAMILIES, KEYED, OCTAVE_UP, TRANSPOSITION_STEPS, staff_kind, drop_unlikely, in_range, one_note_at_a_time, single_line
 from src.features.guitar_tab import BASS_TUNINGS, GUITAR_TUNINGS, OPEN_STRINGS, fingerings, strings_for
@@ -439,6 +440,10 @@ class StaffWidget(_NoteView):
     STEP = 6  # pixels per diatonic step
     MARGIN = 96  # room for the clefs and key signature
     SECTION_BAND = 12  # the strip along the top that shows the song's sections
+    # Select full measures (owner, 17 Dec 2026; the box under Snap to beat, shared by every score): a drag takes a whole
+    # number of measures counted from the beat it started on. Set on the class by the window.
+    full_measures = False
+    EDGE_STEP_TICKS = 9  # with the view held still during a drag, the edge scrolls one measure every 9 x 40 ms
     loopDragged = Signal(float, float)
     contextRequested = Signal(float, object)  # right-click: (time, where on screen)
     partContextRequested = Signal(str, float, object)  # the same on one split instrument's staff: (part, time, where)
@@ -762,6 +767,12 @@ class StaffWidget(_NoteView):
         A loop that fits, even squeezed to half the usual spacing, stays still
         with the playhead moving across it; otherwise the staff scrolls.
         """
+        held = getattr(self, "_drag_frame", None)
+        if held is not None and self._drag and self._drag[0] in ("new", "start", "end", "move"):
+            # The view holds still while a selection is made or changed: before, taking hold of an edge swapped the
+            # fitted view for the scrolling one, so everything moved under the pointer and the selection ran away
+            # (owner, 17 Dec 2026: "the whole thing goes crazy and selects a lot of measures").
+            return held
         start, end = self.loop
         pin = self.pin
         if (pin is not None and not self.browsing and start is not None and end is not None
@@ -1413,7 +1424,7 @@ class StaffWidget(_NoteView):
                 if self.MARGIN - 8 <= x <= self.width() + 8:
                     draw_section_marker(p, x, 0, self.SECTION_BAND + 4, self.section_source.on_beat(seconds))
         if self._drag and self._drag[0] == "new" and self._drag[2] is not None and not printing and abs(getattr(self, "_drag_x", self._drag[3]) - self._drag[3]) >= 6:
-            first_beat, last_beat = self._whole_beats(self._drag[1], self._drag[2])
+            first_beat, last_beat = self._selection(self._drag[1], self._drag[2])
             x1, x2 = self._edge_x(first_beat), self._edge_x(last_beat)
             p.fillRect(QRectF(x1, 0, x2 - x1, self.height()), QColor(255, 200, 0, 80))
 
@@ -2381,10 +2392,34 @@ class StaffWidget(_NoteView):
         low, high = sorted((one, other))
         return self._beat_start(low), self._beat_end(high)
 
+    def _beat_index(self, seconds):
+        return max(0, min(len(self.beats) - 1, bisect.bisect_right(self.beats, seconds + 1e-6) - 1))
+
+    def _bar_starts(self):
+        return sorted(i for i in self.bars if i < len(self.beats))
+
+    def _per_bar(self):
+        starts = self._bar_starts()
+        gaps = [b - a for a, b in zip(starts, starts[1:])]
+        return max(set(gaps), key=gaps.count) if gaps else 4
+
+    def _selection(self, anchor, pointer):
+        """What a drag from ``anchor`` to ``pointer`` selects: whole beats, or with Select full measures a whole number
+        of measures counted from the anchor's beat."""
+        if not (self.full_measures and len(self.beats) >= 2):
+            return self._whole_beats(anchor, pointer)
+        first, last = measures_span(len(self.beats), self._bar_starts(), self._beat_index(anchor),
+                                    self._beat_index(pointer), self._per_bar())
+        if last <= first:
+            return self._whole_beats(anchor, pointer)
+        return self.beats[first], self.beats[last]
+
     def _edge_x(self, seconds):
         """Where a selection edge is drawn: on the bar line at the start of a bar, else just before the beat's first note."""
-        index = bisect.bisect_left(self.beats, seconds - 1e-3)
-        if self.beats and index < len(self.beats) and abs(self.beats[index] - seconds) < 1e-3 and index in self.bars:
+        # Within 20 ms of a bar's first beat counts as on it, so a selection of whole bars fills bar line to bar line
+        # (owner, 17 Dec 2026: a sliver of white was left; the times coming back from the player were a hair off).
+        index = bisect.bisect_left(self.beats, seconds - 0.02)
+        if self.beats and index < len(self.beats) and abs(self.beats[index] - seconds) < 0.02 and index in self.bars:
             space = 2 * self.STEP
             scale = self._frame()[2]
             return self._x_of(self.beats[index] - 1e-4) - (min(2.0 * space, 0.35 * self._beat_unit * scale) if self.proportional else 0)
@@ -2526,6 +2561,7 @@ class StaffWidget(_NoteView):
             # Ctrl+click: the selection grows to take in this beat, from whichever end, as Shift does.
             self._extend_loop(time_at)
             return
+        self._drag_frame, self._edge_ticks = self._frame(), 0  # the view as it is now, held until the button is let go
         if target in ("start", "end"):
             self._drag = (target,)
         elif target == "move":
@@ -2580,6 +2616,21 @@ class StaffWidget(_NoteView):
             self._edge_scrolling = False
             return
         direction = -1 if self._drag_x < self.MARGIN + 10 else 1
+        held = getattr(self, "_drag_frame", None)
+        if held is not None:
+            # The held view steps a measure at a time at a steady, medium pace (owner, 17 Dec 2026: "it should go at a
+            # medium pace selecting measure by measure"), rather than gliding on with the pointer at the edge.
+            self._edge_ticks = getattr(self, "_edge_ticks", 0) + 1
+            if self._edge_ticks % self.EDGE_STEP_TICKS != 1:
+                return
+            bar = self._bar_around(held[0])
+            step = (bar[1] - bar[0]) if bar else 2.0
+            self._drag_frame = (max(0.0, held[0] + direction * step), held[1], held[2])
+            self.view_time = max(0.0, self.view_time + direction * step)
+            self._frame_memo = None
+            self._apply_drag(self._drag_x)
+            self.viewMoved.emit()
+            return
         self.view_time = max(0.0, self.view_time + direction * 16.0 / max(1.0, self.pixels_per_second))
         self._frame_memo = None
         self._apply_drag(self._drag_x)
@@ -2588,7 +2639,12 @@ class StaffWidget(_NoteView):
     def _apply_drag(self, x):
         time_at = self._click_time(x)
         kind = self._drag[0]
-        if kind == "start":
+        if kind == "start" and self.full_measures and len(self.beats) >= 2:
+            # By whole measures, counted back from the selection's end (owner, 17 Dec 2026: measure by measure).
+            self.loop = (min(self._selection(self.loop[1] - 1e-3, time_at)[0], self.loop[1] - 0.05), self.loop[1])
+        elif kind == "end" and self.full_measures and len(self.beats) >= 2:
+            self.loop = (self.loop[0], max(self._selection(self.loop[0], time_at)[1], self.loop[0] + 0.05))
+        elif kind == "start":
             self.loop = (min(self._beat_start(time_at), self.loop[1] - 0.05), self.loop[1])
         elif kind == "end":
             self.loop = (self.loop[0], max(self._beat_end(time_at), self.loop[0] + 0.05))
@@ -2619,6 +2675,7 @@ class StaffWidget(_NoteView):
         if event.button() != Qt.MouseButton.LeftButton or not self._drag:
             return
         drag, self._drag = self._drag, None
+        self._drag_frame = None
         self._edge_scrolling = False
         kind = drag[0]
         if kind == "marker":
@@ -2670,7 +2727,7 @@ class StaffWidget(_NoteView):
                 self.beatPicked.emit(self._beat_start(drag[1]), self._beat_end(drag[1]))
             self.loopCleared.emit()
             if dragged and drag[2] is not None:
-                self.loopDragged.emit(*self._whole_beats(drag[1], drag[2]))
+                self.loopDragged.emit(*self._selection(drag[1], drag[2]))
             else:
                 self.seekRequested.emit(self._beat_start(drag[1]) if len(self.beats) >= 2 else drag[1])
                 if len(self.beats) >= 2:
@@ -3357,7 +3414,9 @@ class NotesPanel(QWidget):
                 self.pitch_page.request()
             return
         parts = index == 1 and bool(self.part_area.sheets)
-        if index == 1 and self._parts_waiting and (not parts or self._all_muted):
+        if index == 1 and self._parts_waiting and (not parts or self._all_muted) and self._waiting_text is None and self.staff.notes:
+            waiting = None  # the first score stays in view until the split score is ready (owner, 17 Dec 2026)
+        elif index == 1 and self._parts_waiting and (not parts or self._all_muted):
             waiting = "Finding each instrument's notes…\n\nEach instrument's staff shows here once all its notes are found."
         elif parts and self._all_muted:
             waiting = "Every instrument is muted.\n\nUnmute one (M) or solo one (S) in the mixer to see its staff."
@@ -3388,13 +3447,36 @@ class NotesPanel(QWidget):
         return tuple(self.tuning.currentData() or OPEN_STRINGS)
 
     def _tab_for(self, name):
-        """(tab mode, tuning) for an instrument's own staff: guitars take the guitar tab, basses the bass tab."""
+        """(tab mode, tuning) for an instrument's own staff: guitars take the guitar tab, basses the bass tab. A tab
+        chosen for that instrument alone (its staff's right-click Notation options, owner 17 Dec 2026) comes first."""
         lower = name.lower()
+        own = getattr(self, "part_tabs", {}).get(name)
+        if own is not None:
+            if not own:
+                return None, OPEN_STRINGS
+            if "bass" in lower:  # a bass guitar too
+                return own, tuple(self.bass_tab.currentData() or BASS_TUNINGS[0][1])
+            return own, tuple(self.tuning.currentData() or OPEN_STRINGS)
         if "guitar" in lower and self.tab.currentData():
             return self.tab.currentData(), tuple(self.tuning.currentData() or OPEN_STRINGS)
         if "bass" in lower and "guitar" not in lower and self.bass_tab.currentData():
             return self.tab.currentData() or "both", tuple(self.bass_tab.currentData())
         return None, OPEN_STRINGS
+
+    def set_part_tab(self, name, mode):
+        """One instrument's own tab ("" off, "both" staff with tab below, "only"), or None to follow Notation options."""
+        tabs = dict(getattr(self, "part_tabs", {}))
+        if mode is None:
+            tabs.pop(name, None)
+        else:
+            tabs[name] = mode
+        self.part_tabs = tabs
+        shown = list(getattr(self, "_shown_parts", []))
+        if shown:
+            self.show_parts(shown)
+            for sheet in self.part_area.sheets.values():
+                sheet._laid_out = None
+                sheet.update()
 
     def uses_guitar_finder(self):
         return self.guitar_finder.isChecked()
@@ -3787,6 +3869,7 @@ class NotesPanel(QWidget):
         How the score looks (zoom, quantize, spacing and the like) is kept.
         """
         self.manual_reference = None
+        self.part_tabs = {}
         widgets = (self.key_box, self.instrument, self.score_key, self.hip_hop, self.written, self.clef_box, self.tab, self.tuning, self.bass_tab, self.ignore_low, self.ignore_high, self.guitar_finder, self.jazz_finder, self.jazz_finder2,
                    self.in_range, self.unlikely, self.filters_on, self.sensitivity, self.hide_doubtful, self.lowest, self.highest, self.min_length,
                    self.octaves, self.speech, self.smart)
@@ -3829,6 +3912,8 @@ class NotesPanel(QWidget):
     def track_state(self):
         """This track's score settings, to save with it."""
         state = {"score_zoom": self.score_zoom, "view": getattr(self, "_view_index", 1)}
+        if getattr(self, "part_tabs", None):
+            state["part_tabs"] = dict(self.part_tabs)
         page = getattr(self, "pitch_page", None)
         if page is not None:
             state["micro"] = {"notes": page.notes_box.isChecked(), "speech": page.speech_box.isChecked(), "band": page.band_box.isChecked()}
@@ -3855,6 +3940,9 @@ class NotesPanel(QWidget):
                 self.score_zoom = float(value)
                 continue
             if name in ("view", "micro"):
+                continue
+            if name == "part_tabs":
+                self.part_tabs = dict(value) if isinstance(value, dict) else {}
                 continue
             widget = getattr(self, name, None)
             try:
@@ -3991,6 +4079,7 @@ class NotesPanel(QWidget):
     def show_parts(self, parts):
         """Show these parts, each on its own staff: [(id, name)]. None goes back to the one score."""
         area = self.part_area
+        self._shown_parts = list(parts or [])
         wanted = {part: (name, kind, octave) for part, name, kind, octave in (parts or [])}
         if set(wanted) != set(area.sheets):
             while area.column.count():

@@ -1,0 +1,317 @@
+/* The desktop app's look (Qt's dark Fusion style with the app's own colours): grey bars and flat grey buttons,
+   the waveform on #1e1e2e, lilac for what's chosen, green for On, a blue scroll bar on a light track. */
+:root {
+  --window: #1f1f1f; --bar: #2b2b2b; --button: #3a3a3a; --button-hover: #474747; --edge: #4a4a4a; --ink: #f0f0f0;
+  --soft: #a6adc8; --wave: #1e1e2e; --grip: #45475a; --grip-hover: #585b70; --lilac: #d9a2ec; --green: #2e7d32;
+  --pink: #ff3fd5; --orange: #ff9933; --accent: #1e66f5; --track: #dce0e8;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--window); color: var(--ink); font: 15px/1.35 "Segoe UI", system-ui, Arial, sans-serif;
+       display: flex; flex-direction: column; overflow: hidden; }
+button { padding: 4px 14px; border: 1px solid var(--edge); border-radius: 3px; background: var(--button); color: var(--ink);
+         font: inherit; cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled) { background: var(--button-hover); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: white; font-weight: 600; }
+button.on { background: var(--green); border-color: var(--green); color: white; font-weight: 600; }
+button.lit { background: var(--lilac); border-color: var(--lilac); color: #1e1e2e; }
+button.small { padding: 4px 10px; min-width: 38px; }
+input[type=number], select { background: var(--button); color: var(--ink); border: 1px solid var(--edge); border-radius: 3px;
+                             padding: 3px 6px; font: inherit; }
+input[type=number] { width: 66px; }
+input[type=range] { accent-color: var(--lilac); }
+input[type=checkbox], input[type=radio] { accent-color: var(--lilac); width: 16px; height: 16px; }
+.hidden { display: none !important; }
+.grow { flex: 1; }
+.soft { color: var(--soft); }
+kbd { font: inherit; color: var(--soft); margin-left: auto; padding-left: 28px; }
+
+/* menu bar */
+.menubar { display: flex; align-items: center; gap: 6px; padding: 2px 8px; background: var(--bar); min-height: 38px; }
+.menus { display: flex; }
+.menu { position: relative; }
+.menu-title { background: none; border: none; padding: 6px 14px; }
+.menu-title:hover, .menu.open .menu-title { background: var(--button-hover); }
+.menu-items { display: none; position: absolute; top: 100%; left: 0; z-index: 30; min-width: 230px; background: var(--bar);
+              border: 1px solid var(--edge); padding: 4px 0; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+.menu.open .menu-items { display: flex; flex-direction: column; }
+.menu-items button, .menu-items a, .menu-check { background: none; border: none; border-radius: 0; text-align: left; padding: 6px 22px;
+                                                  color: var(--ink); text-decoration: none; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.menu-items button:hover:not(:disabled), .menu-items a:hover, .menu-check:hover { background: var(--accent); }
+.menubar > button, .corner > button { padding: 4px 12px; }
+/* the desktop's top right, wrapping under the menus when the window is narrow rather than moving anything else */
+.menubar { flex-wrap: wrap; }
+.corner { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.corner select { width: 170px; }
+.menu-items hr { border: none; border-top: 1px solid var(--edge); margin: 4px 0; width: 100%; }
+.menu-items button:disabled { opacity: .45; }
+.menu-items .check::before { content: ""; display: inline-block; width: 14px; margin-left: -16px; }
+.menu-items .check.ticked::before { content: "✓"; }
+/* submenus (Open Recent, Favorites, Export) open to the right, as the desktop's */
+.sub { position: relative; display: flex; flex-direction: column; }
+.sub > button::after { content: "▸"; margin-left: auto; padding-left: 28px; color: var(--soft); }
+.sub-items { top: -5px; left: 100%; max-width: 420px; }
+.sub:hover > .sub-items { display: flex; flex-direction: column; }
+.sub-items button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.desk { opacity: .45; }
+.menu-items .desk { opacity: 1; }
+.tap-big { font-size: 22px; padding: 18px 48px; }
+.title { color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34vw; margin-left: 10px; }
+
+/* the window's areas, top to bottom as on the desktop */
+main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.drop { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 18px;
+        background: var(--wave); margin: 10px; border: 2px dashed var(--grip); border-radius: 6px; }
+.drop.over { border-color: var(--lilac); }
+.drop p { margin: 6px; }
+.drop-icon { width: 72px; height: 72px; margin-bottom: 6px; }
+.drop h3 { margin: 18px 0 6px; font-size: 16px; }
+.recent { display: flex; flex-direction: column; gap: 4px; min-width: min(520px, 90vw); max-height: 40vh; overflow: auto; font-size: 15px; }
+.recent-row { display: flex; align-items: center; gap: 8px; }
+.recent-row .recent-name { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.video-box { position: relative; flex: 1 1 40%; min-height: 0; background: black; overflow: hidden; }
+.video-box video { display: none; }
+.video-box canvas { width: 100%; height: 100%; display: block; }
+.zoom-box { position: absolute; border: 2px solid #64b4ff; background: rgba(100, 180, 255, .15); pointer-events: none; }
+.zoom-out { position: absolute; top: 8px; right: 8px; font-size: 20px; line-height: 1; padding: 4px 10px; }
+.video-hint { position: absolute; left: 8px; bottom: 6px; font-size: 12px; color: var(--soft); background: rgba(0,0,0,.5);
+              padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+
+.grip { flex: 0 0 14px; background: var(--grip); display: flex; align-items: center; justify-content: center; cursor: row-resize;
+        touch-action: none; }
+.grip:hover { background: var(--grip-hover); }
+.grip span { width: 70px; height: 10px; border-radius: 5px; background: #6c7086;
+             background-image: radial-gradient(circle, #cdd6f4 2px, transparent 2.5px); background-size: 14px 10px; background-position: 0 0; }
+
+.wave-area { flex: 0 0 auto; display: flex; flex-direction: column; background: var(--wave); min-height: 0; }
+/* The canvas sits inside its box rather than sizing it: a canvas whose own size followed the box made the box grow
+   without end in Firefox (owner, 12 Dec: an audio-only song's waveform filled the screen and hid the buttons). */
+.wave-box { position: relative; height: 190px; overflow: hidden; }
+.wave-box canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: text; }
+main.audio-only .wave-area { flex: 1 1 0; }
+main.audio-only .wave-box { flex: 1 1 0; height: auto; min-height: 120px; }
+main.audio-only #grip { display: none; }
+
+.scrollbar { position: relative; height: 14px; background: var(--track); touch-action: none; }
+.scrollbar div { position: absolute; top: 2px; bottom: 2px; background: var(--accent); border-radius: 5px; min-width: 30px; }
+.scrollbar div:hover { background: #4c7ff7; }
+
+/* the transport row */
+.controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; background: var(--bar);
+            border-top: 6px solid var(--window); border-bottom: 4px solid var(--grip); }
+.controls .plain { color: var(--ink); }
+.controls #play, .controls #pause { min-width: 96px; }
+#speed { width: 210px; }
+.spin { display: inline-flex; align-items: center; gap: 4px; background: var(--button); border: 1px solid var(--edge); border-radius: 3px;
+        padding: 0 8px 0 0; }
+.spin input[type=number] { border: none; background: none; width: 62px; }
+.time { font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; margin-left: 6px; }
+.cents-wrap, .speed-wrap { position: relative; }
+.controls .group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.controls .check { display: inline-flex; align-items: center; gap: 4px; }
+#speed-button { min-width: 64px; }
+.controls .group.spread { margin-left: auto; }
+.pop { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 20; background: var(--bar); border: 1px solid var(--edge);
+       padding: 10px 12px; display: flex; align-items: center; gap: 10px; box-shadow: 0 6px 18px rgba(0,0,0,.5); white-space: nowrap; }
+.pop input[type=range] { width: 200px; }
+
+/* the mixer: one column per part, as the desktop's strips */
+.mixer { flex: 0 0 auto; min-height: 0; max-height: 100%; display: flex; gap: 12px; padding: 12px 16px; background: var(--window); overflow: auto;
+         align-items: stretch; }
+.strip { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 86px; }
+.strip input[type=range] { writing-mode: vertical-lr; direction: rtl; flex: 1; min-height: 110px; max-height: 300px; width: 26px; }
+.strip .ms { display: flex; gap: 4px; }
+.strip .ms button { padding: 2px 8px; font-weight: 700; background: #2b2b2b; border-color: #8a8a8a; }
+.strip .ms button.mute.on { background: #e5534b; border-color: #e5534b; }
+.strip .ms button.solo.on { background: #f9a825; border-color: #f9a825; color: #111; }
+.strip .name { width: 100%; padding: 3px 6px; background: var(--button); border: 1px solid var(--edge); border-radius: 3px; font-size: 14px;
+               text-transform: capitalize; text-align: left; }
+.mixer .info { display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 0 0 0 16px; margin-left: 8px; border-left: 2px solid var(--grip);
+               max-width: 260px; }
+.mixer .info strong { font-size: 15px; }
+
+/* the Trainer: the desktop's full window, Transpose | the middle box | Rhythm, the thin strip under it */
+main.training .video-box, main.training .controls, main.training .mixer, main.training #mixer-grip { display: none !important; }
+main.training .trainer { flex: 1 1 60%; }
+.trainer { display: flex; flex-direction: column; gap: 6px; padding: 6px; background: var(--window); min-height: 0; overflow: auto; }
+.trainer .panels { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 300px minmax(0, 1fr); gap: 6px; min-height: 0; }
+.trainer .section, .trainer .middle { background: var(--bar); border: 1px solid #3a3a3a; border-radius: 3px; padding: 6px 8px;
+                                      display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.trainer .head { display: flex; align-items: center; gap: 8px; }
+.trainer .head h3 { margin: 0; font-size: 19px; font-weight: 600; }
+.trainer .summary { color: var(--soft); font-size: 14px; }
+.trainer .power { min-width: 52px; }
+.trainer .close-x { background: none; border: none; font-size: 22px; padding: 0 6px; }
+.trainer canvas { flex: 1 1 0; width: 100%; min-height: 120px; cursor: pointer; display: block; }
+.trainer .section.off canvas { cursor: default; }
+.trainer .fields { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px 10px; align-items: center; font-size: 14px; }
+.trainer .fields select, .trainer .fields input[type=number] { width: 100%; }
+.trainer .modes { display: flex; gap: 18px; font-size: 14px; }
+.trainer .check { display: inline-flex; align-items: center; gap: 6px; }
+.trainer .middle .pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.trainer .middle .pairs button { font-weight: 600; padding: 6px; }
+.trainer .time-left { background: #313244; color: #f9e2af; font-size: 15px; font-weight: 700; padding: 6px 10px; border-radius: 3px; text-align: center; }
+.trainer .time-left:empty { display: none; }
+.trainer .now { color: var(--pink); font-weight: 700; font-size: 17px; text-align: center; }
+.trainer .bar { display: flex; align-items: center; gap: 8px; }
+.next-key { font-size: 22px; font-weight: 800; color: var(--pink); }
+
+/* side by side: the video takes the whole right side */
+main.side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; }
+main.side .video-box { grid-column: 2; grid-row: 1 / span 4; }
+main.side #grip { display: none; }
+main.side .wave-area { grid-column: 1; grid-row: 1; }
+main.side .controls { grid-column: 1; grid-row: 2; }
+main.side #mixer-grip { grid-column: 1; grid-row: 3; }
+main.side.training .trainer { grid-column: 1 / span 2; grid-row: 1; }
+
+/* the status bar: what the pointer can do on the left, work going on in orange on the right */
+.statusbar { display: flex; align-items: center; gap: 10px; padding: 3px 10px; min-height: 26px; background: var(--window);
+             border-top: 1px solid #333; font-size: 14px; }
+.hint { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.status { color: var(--orange); display: flex; align-items: center; gap: 10px; }
+.status progress { width: 180px; }
+
+dialog { background: var(--bar); color: var(--ink); border: 1px solid var(--edge); border-radius: 4px; max-width: 540px; }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+dialog h2 { margin-top: 0; font-size: 20px; }
+.choices { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
+.dialog-buttons { display: flex; gap: 8px; margin-top: 14px; }
+.toast { position: fixed; left: 50%; bottom: 46px; transform: translateX(-50%); background: var(--bar); border: 1px solid var(--lilac);
+         padding: 8px 16px; border-radius: 4px; z-index: 40; }
+
+@media (max-width: 900px) {
+  .trainer .panels { grid-template-columns: 1fr; }
+  #speed { width: 140px; }
+  .menubar > button { display: none; }
+}
+
+/* the bottom panels: the notes beside the mixer, as the desktop's docks */
+.bottom { flex: 0 0 300px; display: flex; min-height: 0; background: var(--window); }
+.bottom.mixer-only { flex: 0 0 auto; }
+.notes { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; padding: 2px 4px; gap: 2px; }
+.notes-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.notes-row .stacked { display: inline-flex; flex-direction: column; font-size: 13px; }
+#notes-status { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+.score-row { flex: 1 1 0; min-height: 60px; display: flex; position: relative; }
+.score-row canvas { flex: 1 1 0; min-width: 0; height: 100%; display: block; cursor: text; }
+.mixer-switch { flex: 0 0 26px; padding: 0; border: none; border-radius: 0; background: #313244; display: flex; align-items: center; justify-content: center; }
+.mixer-switch span { width: 16px; height: 44px; border-radius: 8px; background: #585b70; position: relative; }
+.mixer-switch span::after { content: ""; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 6px; background: #cdd6f4; }
+.mixer-switch.on span { background: #1e66f5; }
+.mixer-switch.on span::after { top: 30px; }
+main.side .bottom { grid-column: 1; grid-row: 4; }
+main.training .bottom { display: none !important; }
+
+/* the Beat window and its tapping box */
+dialog .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.big-line { font-size: 17px; font-weight: 600; }
+button.strong { font-size: 15px; font-weight: 600; padding: 8px 16px; }
+/* a right-click menu, as Qt's */
+.context-menu { position: fixed; z-index: 60; min-width: 220px; background: var(--bar); border: 1px solid var(--edge);
+                padding: 4px 0; box-shadow: 0 6px 18px rgba(0,0,0,.5); display: flex; flex-direction: column; }
+.context-menu button { background: none; border: none; border-radius: 0; text-align: left; padding: 6px 22px; }
+.context-menu button:hover:not(:disabled) { background: var(--accent); }
+.context-menu hr { border: none; border-top: 1px solid var(--edge); margin: 4px 0; width: 100%; }
+
+.bottom.with-drums { flex: 0 1 450px; min-height: 240px; }
+.drums-row { flex: 0 1 140px; min-height: 70px; display: flex; border-top: 1px solid #2a2c3a; }
+.drums-row canvas { flex: 1 1 0; min-width: 0; height: 100%; display: block; cursor: pointer; }
+
+.learn-tip { position: fixed; z-index: 1000; max-width: 340px; padding: 7px 10px; border-radius: 6px; pointer-events: none;
+  background: #fff8d6; color: #1e1e2e; font-size: 13px; line-height: 1.35; box-shadow: 0 3px 12px rgba(0,0,0,0.45); }
+
+/* Short or zoomed windows (owner's screenshot, 13 Dec): the controls row never shrinks (it was squashed to nothing,
+   its buttons drawn over the waveform); the bottom panel gives way instead, and the score keeps at least half the
+   width beside the mixer, which scrolls sideways when it doesn't fit. */
+.controls, .grip, #mixer-grip, header, .menubar, .toolbar { flex-shrink: 0; }
+.bottom { flex: 0 1 300px; min-height: 160px; }
+.bottom.with-drums { flex: 0 1 450px; min-height: 200px; }
+.bottom.mixer-only { flex: 0 1 auto; }
+.bottom:not(.mixer-only) .notes { min-width: 50%; }
+.bottom:not(.mixer-only) .mixer { flex: 0 1 auto; min-width: 0; }
+.mixer .info { flex: 0 1 220px; min-width: 150px; }
+main.audio-only .wave-area { min-height: 150px; }   /* the waveform keeps room; the bottom panel shrinks first */
+.drums-row { flex: 0 1 38%; min-height: 64px; }
+
+/* The YouTube window (youtube.html) */
+body.youtube-page { height: 100vh; margin: 0; display: flex; flex-direction: column; }
+.youtube { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--window); }
+.yt-top, .yt-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 10px; background: var(--bar); flex-shrink: 0; }
+.yt-url { flex: 1 1 360px; min-width: 200px; padding: 6px 8px; background: var(--button); color: var(--ink); border: 1px solid var(--edge); border-radius: 4px; }
+.yt-stage { flex: 1 1 0; min-height: 120px; position: relative; background: #000; }
+.yt-stage iframe, .yt-player { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.yt-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; }
+.yt-timeline { flex: 0 0 64px; height: 64px; min-height: 64px; max-height: 64px; width: 100%; cursor: pointer; display: block; }
+
+/* The notes row's drop-down menus (Notation options) */
+.dd { position: relative; display: inline-block; }
+.drop-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; display: flex; flex-direction: column; gap: 8px;
+             min-width: 340px; padding: 10px 12px; background: var(--bar); border: 1px solid var(--edge); border-radius: 4px;
+             box-shadow: 0 6px 18px rgba(0, 0, 0, .5); font-size: 14px; }
+.drop-menu label { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.drop-menu label.check { justify-content: flex-start; }
+.drop-menu.hidden { display: none; }
+.drop-menu { max-height: 70vh; overflow-y: auto; }
+.drop-menu label input[type=number] { width: 80px; }
+.drop-menu label.desk { opacity: .45; }
+.drop-menu > button { align-self: flex-start; }
+
+/* Full score: the pages in a window over the app */
+.full-score { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: #3a3a3a; }
+.full-score.hidden { display: none; }
+.fs-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--bar); flex-shrink: 0; }
+.fs-pages { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 18px; }
+.fs-page { width: min(900px, 96%); height: auto; background: #fff; box-shadow: 0 4px 16px rgba(0, 0, 0, .5); flex-shrink: 0; }
+
+/* The bottom panel starts at about half the room (owner, 13 Dec: on the laptop the score was a sliver at the bottom);
+   once its grip is dragged, the waveform and video give way down to a thin strip. */
+.bottom:not(.mixer-only) { flex: 0 1 max(220px, 48%); }
+main.bottom-sized .wave-area, main.bottom-sized.audio-only .wave-area { min-height: 50px; }
+main.bottom-sized .wave-box { min-height: 40px; }
+main.bottom-sized .video-box { min-height: 0; }
+main.bottom-sized .bottom { min-height: 60px; }
+main.bottom-sized .wave-area { flex-shrink: 1; }
+main.bottom-sized .wave-box { flex: 1 1 190px; height: auto; }
+/* By default too, the waveform gives way before the score does (it keeps at least 80 px) */
+.wave-area { flex-shrink: 1; }
+.wave-box { flex: 1 1 190px; height: auto; min-height: 80px; }
+.bottom:not(.mixer-only) { min-height: 200px; }
+main.bottom-sized .bottom { min-height: 60px; }
+/* The notes row stays compact, so the score keeps its room on short screens */
+.notes-row { gap: 4px; row-gap: 2px; }
+.notes-row button, .notes-row select { padding: 2px 8px; font-size: 13px; }
+.notes-row .check { font-size: 13px; }
+.notes-row .stacked { font-size: 12px; line-height: 1.15; }
+/* On the website, Netlify's free-plan badge sits over the bottom of the page: keep a strip clear for it so it
+   covers nothing (owner, 13 Dec). Locally there's no badge and no strip. */
+html.hosted body { box-sizing: border-box; padding-bottom: 46px; }
+html.hosted .toast { bottom: 92px; }
+
+/* Microtonal mode: the pitch line on a tall staff (desktop pitch_view.py) */
+.micro { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; background: #fbf8f1; color: #1e1e2e; }
+.micro.hidden { display: none; }
+.micro-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 2px 6px; background: var(--window); color: var(--ink); }
+.micro-row select, .micro-row input[type=number] { max-width: 230px; }
+.micro-row input[type=number] { width: 64px; }
+.micro-staves { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.micro-title { font-weight: bold; padding: 4px 8px 0 8px; }
+.micro-canvas { display: block; cursor: pointer; }
+.score-row.micro-on > canvas#score { display: none; }
+
+/* Take out the lead instruments */
+.leads-dialog { max-width: 680px; }
+.leads-grid { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 8px; align-items: center; margin: 8px 0; }
+.leads-grid.hidden { display: none; }
+.leads-grid .wide { grid-column: 1 / -1; margin: 2px 0; }
+.problem { color: #e06c5a; min-height: 1em; }
+
+/* Owner, 14 Dec ("still can't see the score"): on a laptop-sized window the video kept its size and the score was
+   squeezed to a strip with the staff cut off. Until the grip is dragged, the video and then the waveform give up
+   their room first; the score keeps about half. */
+main:not(.bottom-sized) .bottom:not(.mixer-only) { flex: 0 1 max(260px, 45%); min-height: 160px; }
+main:not(.bottom-sized) .video-box { flex-shrink: 30; min-height: clamp(60px, calc((100vh - 560px) * 0.7), 200px); }   /* the video gets room back once the score is safe */
+main:not(.bottom-sized) .wave-area { min-height: 80px; flex-shrink: 8; }   /* never squeezed under the controls */
+main:not(.bottom-sized) .wave-box { flex: 1 3 190px; min-height: 70px; }

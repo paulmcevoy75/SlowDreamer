@@ -478,3 +478,27 @@ def fit_to_screen(window, width, height):
     x = min(max(frame.x(), room.left()), room.right() - frame.width())
     y = min(max(frame.y(), room.top()), room.bottom() - frame.height())
     window.move(max(room.left(), x), max(room.top(), y))
+
+
+def place_beside(window, keep_clear):
+    """Put a window that stays open beside its song where it covers the least of ``keep_clear`` (the waveform), so a
+    selection can still be dragged there (owner, 26 Dec 2026)."""
+    from PySide6.QtCore import QPoint, QRect
+    from PySide6.QtGui import QGuiApplication
+    screen = keep_clear.screen() or QGuiApplication.primaryScreen()
+    if screen is None:
+        return
+    room = screen.availableGeometry()
+    wave = QRect(keep_clear.mapToGlobal(QPoint(0, 0)), keep_clear.size())
+    width, height = min(window.width(), room.width() - 20), min(window.height(), room.height() - 60)
+    window.resize(width, height)
+    height += 32  # the title bar
+    right, bottom = room.right() - width - 8, room.bottom() - height - 8
+    middle = room.left() + (room.width() - width) // 2
+    spots = [(right, room.top() + 8), (right, bottom), (middle, room.top() + 8), (middle, bottom)]
+
+    def covered(spot):
+        over = QRect(max(room.left(), spot[0]), max(room.top(), spot[1]), width, height).intersected(wave)
+        return over.width() * over.height() if over.isValid() else 0
+    x, y = min(spots, key=covered)
+    window.move(max(room.left(), x), max(room.top(), y))

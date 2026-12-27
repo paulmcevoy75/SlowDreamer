@@ -7,6 +7,9 @@ usage:
       below fc from the first, above it from the second (keeps the rhythm guitar's low end whole at a solo's pickup)
   lead_mix.py vgate base_rest.mp3 new_rest.mp3 out.mp3 "v1a-v1b,..."
       the violin second pass only inside the violin's solos
+  lead_mix.py djclean guitar.mp3 backing.mp3 out.mp3 "g1a-g1b,..." K HP
+      Django's solo cleaned (owner, 23 Dec 2026, Dinette "D"): inside the solos, the guitar track kept where it is louder
+      than K x the backing (rhythm guitar, bass), then a high-pass at HP Hz
 """
 import os, sys
 import numpy as np
@@ -59,6 +62,27 @@ def vgate(base, new, out, spec):
     TS.save_stereo(out, w * b[:, :n] + (1 - w) * a[:, :n])
 
 
+def djclean(guitar, backing, out, spec, K="60", HP="110"):
+    from scipy.ndimage import maximum_filter, uniform_filter
+    from scipy.signal import butter, sosfiltfilt
+    g, b = TS.load_stereo(guitar), TS.load_stereo(backing)
+    n = min(g.shape[1], b.shape[1])
+    K, HP = float(K), float(HP)
+    N, H = 4096, 1024
+    clean = np.zeros((2, n), np.float32)
+    for c in range(2):
+        G = stft(g[c, :n], SR, nperseg=N, noverlap=N - H)[2]
+        gm = maximum_filter(np.abs(G), size=(3, 3))
+        bm = uniform_filter(np.abs(stft(b[c, :n], SR, nperseg=N, noverlap=N - H)[2]), size=(3, 5))
+        m = uniform_filter(gm ** 2 / (gm ** 2 + K * bm ** 2 + 1e-12), size=(1, 3))
+        y = istft(G * m, SR, nperseg=N, noverlap=N - H)[1][:n]
+        clean[c, :len(y)] = y
+    if HP > 0:
+        clean = sosfiltfilt(butter(6, HP, "highpass", fs=SR, output="sos"), clean, axis=1).astype(np.float32)
+    w = window(spec, n)
+    TS.save_stereo(out, w * clean + (1 - w) * g[:, :n])
+
+
 def add(out, *paths):
     """The parts added together (the horns recipe's melody part: Demucs' other + vocals), as a WAV."""
     import soundfile as sf
@@ -81,5 +105,5 @@ def finish(source, flac, mono, length):
 
 
 if __name__ == "__main__":
-    {"gate": gate, "xmix": xmix, "vgate": vgate, "add": add, "finish": finish}[sys.argv[1]](*sys.argv[2:])
+    {"gate": gate, "xmix": xmix, "vgate": vgate, "add": add, "finish": finish, "djclean": djclean}[sys.argv[1]](*sys.argv[2:])
     print("done", flush=True)

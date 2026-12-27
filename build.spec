@@ -65,6 +65,12 @@ if not MAC:
         raise SystemExit("Bluetooth pedals need the winrt packages: pip install winrt-Windows.Devices.Midi "
                          "winrt-Windows.Devices.Enumeration winrt-Windows.Foundation winrt-Windows.Foundation.Collections "
                          "winrt-Windows.Storage.Streams")
+# The Split window's helper (17 Dec 2026): the AI companies' own libraries, and the system password store for keys.
+try:
+    import anthropic, openai, keyring
+    hidden += collect_submodules("keyring") + ["anthropic", "openai"]
+except ImportError:
+    raise SystemExit("The split helper needs: pip install anthropic openai keyring")
 datas = collect_data_files("librosa") + note_datas + onnx_datas + demucs_datas + torch_datas + torchaudio_datas + [("src/assets/slowdreamer.ico", "src/assets"), ("src/assets/slowdreamer.png", "src/assets"), ("src/assets/guitar_notes.onnx", "src/assets"), ("src/assets/jazz_notes.onnx", "src/assets"), ("src/assets/jazz_notes2.onnx", "src/assets"), ("src/assets/silero_vad.onnx", "src/assets"), ("src/assets/Bravura.otf", "src/assets"), ("src/assets/Bravura-OFL.txt", "src/assets"), ("src/assets/drums/*.wav", "src/assets/drums"), ("src/features/leads/*.py", "src/features/leads"), ("THIRD_PARTY_NOTICES.md", ".")]
 
 # Written by the GitHub build: test builds stop working two weeks after this date.

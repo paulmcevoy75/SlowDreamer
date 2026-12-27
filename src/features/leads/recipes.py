@@ -28,6 +28,7 @@ SAMPLE_RATE = 44100
 SPOT_LONGEST = 70.0          # first pass learning spot (study: 60-70 s much better than short spots)
 SECOND_SPOT = 60.0           # violin second pass spots
 PICKUP = 2.0                 # the lead guitar's section starts this much before its solo (pickup notes)
+DJANGO_CLEAN = (60.0, 110.0)  # Django's solo clean-up (owner, 23 Dec 2026, Dinette: "D is best"): backing weight, high-pass Hz
 LOW_KEEP = 250.0             # below this, the pickup stretch keeps the untreated backing (else "makes a mess")
 STEP_TIMEOUT = 2 * 3600      # one step on a long tune on a slow computer; the study's limits were 20-90 min
 
@@ -201,15 +202,16 @@ def _finish(runner, parts, length, out_dir):
     return result
 
 
-def hot_club(out_dir, other_parts, guitar_sections, violin_sections, length, ffmpeg, stop=None, report=None):
+def hot_club(out_dir, other_parts, guitar_sections, violin_sections, length, ffmpeg, stop=None, report=None, clean=False):
     """Lead guitar and violin out of a guitar-and-violin band's Other part (``other_parts``: its file, or several
     files added together, as a six-part split's Other + Guitar + Piano). Returns [(key, flac, mono, level)] for
-    lead_rhythm (the backing: rhythm guitars), lead_guitar, lead_violin."""
+    lead_rhythm (the backing: rhythm guitars), lead_guitar, lead_violin. ``clean`` (the Django menu): Django's solos
+    are cleaned further (``DJANGO_CLEAN``), for hearing his solo alone; never for other guitarists (owner)."""
     if not guitar_sections or not violin_sections:
         raise ValueError("Say where the lead guitar solos and where the violin solos.")
     seconds = length / SAMPLE_RATE
     r = Runner(Path(out_dir) / "work", ffmpeg, stop, report)
-    r.plan([0.5, 10, 2, 2, 2, 3, 1, 1, 1, 4, 1, 1.2])
+    r.plan([0.5, 10, 2, 2, 2, 3, 1, 1, 1, 4, 1, 1.2] + ([1] if clean else []))
     other_parts = [other_parts] if isinstance(other_parts, (str, Path)) else list(other_parts)
     r.step("Getting the guitars and violin", "lead_mix.py", ["add", "other.wav", *[os.path.abspath(p) for p in other_parts]], 0.5)
     other = "other.wav"
@@ -248,7 +250,13 @@ def hot_club(out_dir, other_parts, guitar_sections, violin_sections, length, ffm
     r.step("Taking out more violin", "ts_spots.py", ["VP", "W2/rest.mp3", spot_arg("rhythm", rhythm_spot), spot_arg("violin", violin_spot)], 4,
            dict(SEMILAM=2, UNDER="rhythm", BOOST=30, ROUNDS=2, FLOOR=18, POW=2, TEMPL=80, HOLDOUT=0), chunks_of=seconds)
     r.step("Putting the backing together", "lead_mix.py", ["vgate", "W2b.mp3", "VP/rhythm.mp3", "backing.mp3", vs], 1)
-    parts = [("lead_rhythm", r.work / "backing.mp3"), ("lead_guitar", r.work / "W2" / "guitar.mp3"),
+    guitar = r.work / "W2" / "guitar.mp3"
+    if clean:
+        r.step("Cleaning up Django's solos", "lead_mix.py",
+               ["djclean", "W2/guitar.mp3", "backing.mp3", "django.mp3", gate_spec(guitar_sections, PICKUP),
+                str(DJANGO_CLEAN[0]), str(DJANGO_CLEAN[1])], 1)
+        guitar = r.work / "django.mp3"
+    parts = [("lead_rhythm", r.work / "backing.mp3"), ("lead_guitar", guitar),
              ("lead_violin", r.work / "W2" / "violin.mp3")]
     result = _finish(r, parts, length, out_dir)
     r.report(1.0, "done")

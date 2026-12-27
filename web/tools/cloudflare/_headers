@@ -1,0 +1,12 @@
+# Splitting runs fastest with several threads, which browsers only allow with these two headers.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+# YouTube's player can't load under them, so its page goes without.
+/youtube
+  ! Cross-Origin-Opener-Policy
+  ! Cross-Origin-Embedder-Policy
+/youtube.html
+  ! Cross-Origin-Opener-Policy
+  ! Cross-Origin-Embedder-Policy

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SlowDreamer — YouTube</title>
+<script>
+  // On the site this page lives beside the app (apps/slowdreamer-youtube/), locally beside index.html
+  window.SD_BASE = location.pathname.includes("slowdreamer-youtube") ? "../slowdreamer/" : "./";
+  document.write(`<link rel="stylesheet" href="${window.SD_BASE}css/app.css"><link rel="icon" href="${window.SD_BASE}icon.png">`);
+</script>
+<script>/* room for the "Powered by Netlify" badge, only on the guitar website (Netlify) */ if (/^(www\.)?paulmcevoyguitars\.com$|\.netlify\.app$/.test(location.hostname)) document.documentElement.classList.add("hosted");</script>
+</head>
+<body class="youtube-page">
+<section id="youtube" class="youtube"></section>
+<div id="toast" class="toast hidden"></div>
+<script type="module">
+  const { YouTubeWindow } = await import(window.SD_BASE + "js/youtube.js");
+  const toast = (text) => {
+    const t = document.getElementById("toast");
+    t.textContent = text; t.classList.remove("hidden");
+    clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.add("hidden"), 2600);
+  };
+  const yt = new YouTubeWindow(document.getElementById("youtube"), { toast, close: () => window.close() });
+  yt.open();
+  const link = new URLSearchParams(location.search).get("v");
+  if (link) yt.load(link);
+</script>
+</body>
+</html>
