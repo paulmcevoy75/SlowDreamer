@@ -20,7 +20,7 @@ SlowDreamer includes these open source components. Their licence terms are in th
 | PyTorch | BSD-style |
 | certifi | MPL-2.0 |
 | Anthropic and OpenAI Python libraries (the Split window's helper) | Apache-2.0 |
-| keyring, httpx, pydantic, anyio, distro, jiter | MIT or BSD (check before release) |
+| keyring, httpx2, httpcore2, pydantic, anyio, jiter, sniffio, truststore, winrt and the small libraries they use | MIT, BSD, Apache-2.0 or PSF-2.0 (checked 27 Dec 2026) |
 
 FFmpeg (GPL) is included in the Windows and Mac apps as a separate program (imageio-ffmpeg); a copy installed on the computer is used first. Its source is at https://ffmpeg.org.
 
