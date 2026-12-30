@@ -2199,30 +2199,12 @@ class MainActivity : AppCompatActivity(), WaveformView.Listener, PanelHost, Trai
         blocks.restore {
             blocks.keepFirstRun()
             applyBlocks()
-            if (!checkTestBuild()) return@restore
-            // Off for now, as on Windows (owner, 11 Nov): test copies simply stop 14 days after they're made.
+            // Off, as on Windows: SlowDreamer is free (owner, 27 Dec 2026).
             if (TRIAL_SCREEN && Licensing.nagActive(prefs)) {
                 showTrialScreen(prefs, Licensing.splashSeconds(prefs)) { ui.removeCallbacks(hourly) }
                 ui.postDelayed(hourly, 3600_000L)
             }
         }
-    }
-
-    /** Test builds stop 14 days after their build date, warning for the last 3. Take this out of the final build. */
-    private fun checkTestBuild(): Boolean {
-        val left = Licensing.testBuildDaysLeft(BuildConfig.BUILD_DATE) ?: return true
-        if (left <= 0) {
-            AlertDialog.Builder(this).setTitle("This test build has ended")
-                .setMessage("Test builds work for ${Licensing.TEST_BUILD_DAYS} days. Please install the newest one from the android-test release on GitHub. Your projects are kept.")
-                .setCancelable(false)
-                .setPositiveButton("Close") { _, _ -> finish() }
-                .show()
-            return false
-        }
-        if (left <= Licensing.TEST_BUILD_WARNING_DAYS) {
-            toast("This test build stops working in $left day${if (left == 1) "" else "s"}. Install the newest one from GitHub.")
-        }
-        return true
     }
 
     private fun blocked(feature: String, name: String): Boolean {

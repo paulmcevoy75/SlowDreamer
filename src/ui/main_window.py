@@ -192,6 +192,7 @@ class MainWindow(QMainWindow):
         self._side_split = None  # side by side: the handle between the waveform and the score
         self._stems_job = None
         self._leads_stop = None  # set while lead instruments are being taken out (Analyze menu): stops it
+        self._tip_card, self._tip_until = None, 0  # the tip jar (tip_card.py)
         self._beside = None  # the Analyze, Split or Django window open beside the song
         self._smart_job = None
         self._stems_waiting = []
@@ -475,6 +476,42 @@ class MainWindow(QMainWindow):
         toast.show()
         toast.raise_()
         self._toast_timer.start(3500)
+
+    # ----- the tip jar (tip_card.py; owner, 27 Dec 2026) ----------------------
+    TIP_WAIT_MS = 3000  # between looks for a quiet moment
+    TIP_PATIENCE = 30 * 60  # seconds after which that good moment is over
+
+    def _good_moment(self):
+        """Something just finished well (an export, a split, a Trainer session): perhaps ask for a tip, once it's quiet."""
+        if NO_QUESTIONS or self._tip_until or not self.app.tips.due():
+            return
+        self._tip_until = time.monotonic() + self.TIP_PATIENCE
+        QTimer.singleShot(self.TIP_WAIT_MS, self._try_tip)
+
+    def _try_tip(self):
+        """Never over music, a question or an open window, and never in a window that isn't being used."""
+        if not self._tip_until:
+            return
+        if self not in self.app.windows or time.monotonic() > self._tip_until or not self.app.tips.due():
+            self._tip_until = 0
+            return
+        busy = (any(window.engine.playing for window in self.app.windows) or not self.isActiveWindow()
+                or QApplication.activeModalWidget() is not None or QApplication.activePopupWidget() is not None
+                or self._beside is not None or getattr(self, "_trainer_top", None) is not None)
+        if busy:
+            QTimer.singleShot(self.TIP_WAIT_MS, self._try_tip)
+            return
+        self._tip_until = 0
+        self.app.tips.later()  # left unanswered, it counts as Maybe later
+        self._show_tip_card()
+
+    def _show_tip_card(self, asked=False):
+        from src.ui.tip_card import TipCard
+        if self._tip_card is not None:
+            self._tip_card._away()
+        self._tip_card = TipCard(self, self.app.tips, asked)
+        self._tip_card.show()
+        self._tip_card.raise_()
 
     def _update_title(self):
         # The project comes first so the taskbar preview shows it even when cut short.
@@ -965,6 +1002,7 @@ class MainWindow(QMainWindow):
         help_menu.addAction(self.learning_action)
         help_menu.addSeparator()
         help_menu.addAction(self._action("&Keyboard Shortcuts", self._show_shortcuts))
+        help_menu.addAction(self._action("&Support SlowDreamer", lambda: self._show_tip_card(asked=True)))
         help_menu.addAction(self._action("&About SlowDreamer", self._show_about))
 
         space = QShortcut(QKeySequence("Space"), self, activated=self._space)
@@ -1128,6 +1166,8 @@ class MainWindow(QMainWindow):
         if getattr(self, "_note", None) is not None and self._note.isVisible():
             self._place_note()
         QTimer.singleShot(0, self._layout_tools)
+        if getattr(self, "_tip_card", None) is not None:
+            self._tip_card.place()
         if getattr(self, "_trainer_top", None) is not None:
             self._fit_trainer()
 
@@ -4671,6 +4711,9 @@ class MainWindow(QMainWindow):
         track = self.project
         if self.engine.playing:
             self._started = True
+            self.app.tips.used()
+            if self._tip_card is not None and not self._tip_card.asked:
+                self._tip_card._away()  # never over the music
         elif self.engine._ending:
             self._started = False  # the track played to its end
         state = (pos, self.engine.playing, self._started, track.loop_start, track.loop_end, self.isMinimized(),
@@ -5770,6 +5813,7 @@ class MainWindow(QMainWindow):
                 QMessageBox.critical(self, "Export failed", str(result))
             else:
                 self._status(f"Exported {Path(out).name}", 6000)
+                self._good_moment()
 
         def work():
             if mix is None:
@@ -6265,6 +6309,7 @@ class MainWindow(QMainWindow):
             if token == self._load_token:
                 self._play_stems(manifest)
                 self._announce("The backing track is ready: mute the lead parts in the mixer.")
+                self._good_moment()
             else:
                 self._status("The backing track for that song is ready (Analyze menu, Take Out the Lead Instruments).")
 
@@ -6344,6 +6389,7 @@ class MainWindow(QMainWindow):
                     step(result)
             else:
                 self._stems_ready(result, action, folder)
+                self._good_moment()
 
             def remove_partial():  # once the mixer has let go of the selection's files
                 for old in Path(out_dir).glob("partial-*"):

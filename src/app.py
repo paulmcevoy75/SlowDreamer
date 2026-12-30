@@ -47,6 +47,8 @@ class SlowDreamerApp:
         self.analysis = AnalysisService(self.cache)
         self.analysis.enabled = not self.blocked("notes")
         self.windows = []
+        from src.ui.tip_card import Tips
+        self.tips = Tips(self.settings)
         self.analyze_shown = set()  # tracks the Analyze window has opened beside this session
         from src.ui.widgets import apply_app_style
         apply_app_style(qt_app)  # blue-on-grey scroll bars everywhere

@@ -73,7 +73,7 @@ except ImportError:
     raise SystemExit("The split helper needs: pip install anthropic openai keyring")
 datas = collect_data_files("librosa") + note_datas + onnx_datas + demucs_datas + torch_datas + torchaudio_datas + [("src/assets/slowdreamer.ico", "src/assets"), ("src/assets/slowdreamer.png", "src/assets"), ("src/assets/guitar_notes.onnx", "src/assets"), ("src/assets/jazz_notes.onnx", "src/assets"), ("src/assets/jazz_notes2.onnx", "src/assets"), ("src/assets/silero_vad.onnx", "src/assets"), ("src/assets/Bravura.otf", "src/assets"), ("src/assets/Bravura-OFL.txt", "src/assets"), ("src/assets/drums/*.wav", "src/assets/drums"), ("src/features/leads/*.py", "src/features/leads"), ("THIRD_PARTY_NOTICES.md", ".")]
 
-# Written by the GitHub build: test builds stop working two weeks after this date.
+# The day it was built, written by the builds. Nothing stops working after it (the two-week stop is gone).
 if Path("src/build_date.txt").exists():
     datas.append(("src/build_date.txt", "src"))
 

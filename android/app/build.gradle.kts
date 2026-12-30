@@ -16,7 +16,7 @@ android {
         targetSdk = 35
         // Each GitHub build counts up, so a new APK installs over the old one.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "0.8.2"
+        versionName = "0.8.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "BUILD_DATE", "\"${LocalDate.now()}\"")
         // 64-bit ARM (nearly every phone since 2017) and the emulator: the beat finder's runtime is 20 MB for each kind.

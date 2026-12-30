@@ -229,11 +229,8 @@ fun Activity.showBlocks(blocks: Blocks, changed: () -> Unit) {
 /** Help → About, with the version, trial screen previews and licence entry. */
 fun Activity.showAbout(prefs: SharedPreferences, version: String, buildDate: String, onLicensed: () -> Unit) {
     val licensed = Licensing.isLicensed(prefs)
-    val days = Licensing.testBuildDaysLeft(buildDate)
     val text = buildString {
-        append("SlowDreamer for Android $version\nTest build of $buildDate")
-        if (days != null) append(", stops working in $days day${if (days == 1) "" else "s"}")
-        append(".\n\n")
+        append("SlowDreamer for Android $version\nBuilt $buildDate.\n\n")
         append(if (licensed) "Licensed. Thank you!" else "Free version: every feature is included.")
     }
     val choices = mutableListOf<Pair<String, () -> Unit>>()

@@ -315,3 +315,6 @@ main:not(.bottom-sized) .bottom:not(.mixer-only) { flex: 0 1 max(260px, 45%); mi
 main:not(.bottom-sized) .video-box { flex-shrink: 30; min-height: clamp(60px, calc((100vh - 560px) * 0.7), 200px); }   /* the video gets room back once the score is safe */
 main:not(.bottom-sized) .wave-area { min-height: 80px; flex-shrink: 8; }   /* never squeezed under the controls */
 main:not(.bottom-sized) .wave-box { flex: 1 3 190px; min-height: 70px; }
+
+a.tip { padding: 4px 14px; border: 1px solid var(--edge); border-radius: 3px; background: var(--button); color: var(--ink); text-decoration: none; }
+a.tip:hover { background: var(--button-hover); }

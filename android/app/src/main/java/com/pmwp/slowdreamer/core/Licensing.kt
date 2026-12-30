@@ -11,7 +11,6 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -28,8 +27,6 @@ object Licensing {
     private const val INSTANCE = "license/instance"
     private const val ACTIVATE_URL = "https://api.lemonsqueezy.com/v1/licenses/activate"
     private const val SECONDS_PER_MONTH = 30L * 24 * 3600
-    const val TEST_BUILD_DAYS = 14
-    const val TEST_BUILD_WARNING_DAYS = 3
 
     fun isLicensed(prefs: SharedPreferences) = prefs.getString(KEY, "").orEmpty().isNotEmpty()
 
@@ -51,15 +48,6 @@ object Licensing {
     fun nagActive(prefs: SharedPreferences) = !isLicensed(prefs)
 
     fun canSkipWait() = !SALES_LIVE
-
-    /**
-     * Days until this test build stops. The build date is written during the
-     * GitHub build. Take this out of the final build.
-     */
-    fun testBuildDaysLeft(buildDate: String, today: LocalDate = LocalDate.now()): Int? {
-        val built = runCatching { LocalDate.parse(buildDate) }.getOrNull() ?: return null
-        return TEST_BUILD_DAYS - (today.toEpochDay() - built.toEpochDay()).toInt()
-    }
 
     /** Activates a key with the store. Returns null, or an error message. Call off the main thread. */
     fun activate(prefs: SharedPreferences, key: String): String? {

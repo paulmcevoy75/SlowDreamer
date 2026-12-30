@@ -1654,6 +1654,7 @@ class TrainerDialog(QDialog):
         self._show_time()
         if not any(not s.done for s in self.sections()):
             self.stop_training(finished=True)
+            self.window_._good_moment()  # the tip jar, once the music stops and the Trainer is closed
 
     def reject(self):
         self.close()  # Esc closes it properly (the usual controls come back)

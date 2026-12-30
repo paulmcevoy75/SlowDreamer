@@ -2448,6 +2448,8 @@ $("split-tools").onclick = () => $("split-button").click();
 $("mixer-menu").onclick = () => { if (state.parts) buildMixer(); else toast("Use Split Instruments first."); };
 $("frame-back").onclick = () => stepFrame(-1);
 $("frame-forward").onclick = () => stepFrame(1);
+$("support-button").onclick = () => $("support-dialog").showModal();
+$("support-close").onclick = () => $("support-dialog").close();
 $("about-button").onclick = () => $("about-dialog").showModal();
 $("about-close").onclick = () => $("about-dialog").close();
 $("project").onchange = async () => {

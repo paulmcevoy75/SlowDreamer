@@ -2,6 +2,10 @@
 
 Newest first. This file goes in every zip shared with testers.
 
+## 2.10.92 (27 December 2026)
+- **Support SlowDreamer** (Help menu): SlowDreamer is free, and you can leave a tip through PayPal in your browser. After a few days of use, a small card in the corner may mention it once something has finished, such as an export; never while music plays. "Maybe later" waits about two months, and "Don't ask again" stops it for good.
+- Android 0.8.3 (not released yet): it no longer stops working two weeks after it was made. Windows and Mac have had no such stop since 2.10.88.
+
 ## 2.10.91 (26 December 2026)
 - The Analyze, Split and Django windows stay open beside the song: select on the waveform, play and loop while they're open.
 - One "Analyze and Split" menu instead of two, and its window opens with each track (untick "Show this when a track opens" to stop that). It replaces the opening question; closing it analyzes nothing.

@@ -153,6 +153,7 @@ TEXTS = {'Project': 'Choose a project (a set of songs you keep together), make a
  'Show Mixer': 'Opens the mixer.',
  'Export Stems…': 'Saves each split instrument as its own sound file.',
  'Keyboard Shortcuts': 'The list of keys.',
+ 'Support SlowDreamer': 'Shows how to leave a tip. SlowDreamer is free; the buttons open PayPal in your browser.',
  'About SlowDreamer': 'The version number.',
  'Show Trial Screen ▸': 'Shows the trial screen as it will look (a demonstration in test versions).',
  'Hide quiet and doubtful notes': 'Drag right to hide the notes the finder is least sure of.',
