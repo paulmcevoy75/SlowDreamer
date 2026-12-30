@@ -22,6 +22,9 @@ if __name__ == "__main__":
             sys.exit(1)
     if os.environ.get("SD_LEADS_STEP"):
         # One step of taking the lead instruments out (src/features/leads), in its own process.
+        if os.environ.get("SD_LEADS_PARENT"):
+            from src.core import end_with_parent
+            end_with_parent.child_of(os.environ["SD_LEADS_PARENT"])
         from src.features.leads.step import main as leads_step
         leads_step()
     if os.environ.get("SD_SELFTEST"):

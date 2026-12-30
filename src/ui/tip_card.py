@@ -52,16 +52,45 @@ class Tips:
         self.settings.setValue("tips/done", True)
 
 
-class TipCard(QFrame):
+class CornerCard(QFrame):
+    """A small card in the bottom right corner of the window, held in the window's ``_tip_card``: one at a time."""
+
+    def __init__(self, window):
+        super().__init__(window)
+        self.setObjectName("tipCard")
+        self.setStyleSheet("#tipCard { background: #2b2d33; border: 1px solid #5a5e69; border-radius: 8px; }"
+                           "#tipCard QLabel { color: #f0f0f0; }")
+
+    def _button(self, text, action, tip):
+        button = QPushButton(text)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # Space and the other keys still play the music
+        button.setToolTip(tip)
+        button.clicked.connect(action)
+        return button
+
+    def place(self):
+        """The bottom right corner, just above the status bar."""
+        window = self.parentWidget()
+        self.adjustSize()
+        bar = window.statusBar()
+        floor = bar.y() if bar.isVisible() else window.height()
+        self.move(max(0, window.width() - self.width() - 16), max(0, floor - self.height() - 12))
+
+    def _away(self):
+        window = self.parentWidget()
+        if getattr(window, "_tip_card", None) is self:
+            window._tip_card = None
+        self.hide()
+        self.deleteLater()
+
+
+class TipCard(CornerCard):
     """``asked``: opened from the Help menu, so it only needs a Close button."""
 
     def __init__(self, window, tips, asked=False):
         super().__init__(window)
         self.tips = tips
         self.asked = asked
-        self.setObjectName("tipCard")
-        self.setStyleSheet("#tipCard { background: #2b2d33; border: 1px solid #5a5e69; border-radius: 8px; }"
-                           "#tipCard QLabel { color: #f0f0f0; }")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 12, 14, 12)
         self.words = QLabel(WORDS)
@@ -92,21 +121,6 @@ class TipCard(QFrame):
         layout.addLayout(row)
         self.place()
 
-    def _button(self, text, action, tip):
-        button = QPushButton(text)
-        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # Space and the other keys still play the music
-        button.setToolTip(tip)
-        button.clicked.connect(action)
-        return button
-
-    def place(self):
-        """The bottom right corner, just above the status bar."""
-        window = self.parentWidget()
-        self.adjustSize()
-        bar = window.statusBar()
-        floor = bar.y() if bar.isVisible() else window.height()
-        self.move(max(0, window.width() - self.width() - 16), max(0, floor - self.height() - 12))
-
     def _tip(self, amount=None):
         QDesktopServices.openUrl(QUrl(link(amount)))
         self.tips.stop()
@@ -119,10 +133,3 @@ class TipCard(QFrame):
     def _never(self):
         self.tips.stop()
         self._away()
-
-    def _away(self):
-        window = self.parentWidget()
-        if getattr(window, "_tip_card", None) is self:
-            window._tip_card = None
-        self.hide()
-        self.deleteLater()

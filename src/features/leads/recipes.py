@@ -134,6 +134,7 @@ class Runner:
         if self.stop.is_set():
             raise Stopped()
         env = dict(self.env, SD_LEADS_STEP=script, SD_LEADS_ARGS=json.dumps([str(a) for a in args]),
+                   SD_LEADS_PARENT=str(os.getpid()),
                    **{k: str(v) for k, v in (settings or {}).items()})
         flags = 0
         if sys.platform == "win32":

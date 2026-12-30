@@ -3,6 +3,7 @@
 import copy
 import logging
 import os
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -17,7 +18,8 @@ from src.core import youtube_block
 from src.core.analysis import AnalysisService
 from src.core.media_cache import MediaCache
 from src.core.project import Project, ProjectStore
-from src.ui.main_window import BEAT_HALF_SPEED, MainWindow, is_media, media_type
+from src.core.updates import ON as UPDATES_ON
+from src.ui.main_window import BEAT_HALF_SPEED, MainWindow, _Relay, is_media, media_type
 
 log = logging.getLogger("slowdreamer")
 OUTPUT_POLL_SECONDS = 30  # only when Windows won't send speaker-change notifications
@@ -49,6 +51,15 @@ class SlowDreamerApp:
         self.windows = []
         from src.ui.tip_card import Tips
         self.tips = Tips(self.settings)
+        # A newer version on GitHub (core/updates.py): only the built Windows and Mac apps look.
+        from src.core.updates import Updates
+        from src.version import __version__
+        self.updates = Updates(self.settings, __version__)
+        self._update_looking, self._update_relay = False, _Relay()
+        self._update_timer = QTimer()
+        self._update_timer.timeout.connect(self.check_updates)
+        if getattr(sys, "frozen", False) and not os.environ.get("SD_NO_ANALYSIS_QUESTION") and not os.environ.get("SD_SELFTEST"):
+            self._update_timer.start(15_000)  # a look at the date; GitHub is asked once a day
         self.analyze_shown = set()  # tracks the Analyze window has opened beside this session
         from src.ui.widgets import apply_app_style
         apply_app_style(qt_app)  # blue-on-grey scroll bars everywhere
@@ -85,6 +96,28 @@ class SlowDreamerApp:
         QTimer.singleShot(1500, self.apply_speaker_delay)
         # Remembered for this run only; a cold start uses the default folder.
         self.last_open_dir = None
+
+    def check_updates(self):
+        """Ask GitHub once a day, in the background; then say so in a quiet moment."""
+        if not self.updates.look_due() and self.updates.show_due():  # never on yesterday's answer
+            for window in self.windows:
+                if window.show_update(self.updates.found):
+                    self.updates.later()  # left unanswered, it counts as Not now
+                    break
+        if self._update_looking or not self.updates.look_due() or not self.windows:
+            return
+        from src.core.updates import newest
+        from src.ui.main_window import run_in_background
+        self._update_looking = True
+
+        def done(result):
+            self._update_looking = False
+            if not isinstance(result, Exception):  # offline: tried again in half an hour
+                self.updates.looked(result)
+            else:
+                self._update_timer.stop()
+                QTimer.singleShot(30 * 60_000, lambda: self._update_timer.start(15_000))
+        run_in_background(self._update_relay, newest, done)
 
     def apply_speaker_delay(self):
         """Every window's player allows for the delay measured for the output playing now."""
@@ -565,6 +598,11 @@ class SlowDreamerApp:
                              "ends it and the speed goes back to what it was.")
         beat_half.setChecked(self.settings.value(BEAT_HALF_SPEED, True, type=bool))
         behaviors_layout.addWidget(beat_half)
+        updates = QCheckBox("Tell me when a newer SlowDreamer is available")
+        updates.setToolTip("Asks GitHub at most once a day which version is newest. Nothing about you is sent, and nothing "
+                           "is downloaded or installed by itself.")
+        updates.setChecked(self.updates.on())
+        behaviors_layout.addWidget(updates)
         behaviors_layout.addStretch()
         tabs.addTab(behaviors, "Behaviors")
 
@@ -655,6 +693,7 @@ class SlowDreamerApp:
             self.settings.setValue("video/auto_convert", convert.isChecked())
             self.settings.setValue("notes/prepare", prepare.isChecked())
             self.settings.setValue(BEAT_HALF_SPEED, beat_half.isChecked())
+            self.settings.setValue(UPDATES_ON, updates.isChecked())
             for window in self.windows:
                 window.apply_performance()
                 window.wave_follow_setting()

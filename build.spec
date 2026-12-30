@@ -73,6 +73,10 @@ except ImportError:
     raise SystemExit("The split helper needs: pip install anthropic openai keyring")
 datas = collect_data_files("librosa") + note_datas + onnx_datas + demucs_datas + torch_datas + torchaudio_datas + [("src/assets/slowdreamer.ico", "src/assets"), ("src/assets/slowdreamer.png", "src/assets"), ("src/assets/guitar_notes.onnx", "src/assets"), ("src/assets/jazz_notes.onnx", "src/assets"), ("src/assets/jazz_notes2.onnx", "src/assets"), ("src/assets/silero_vad.onnx", "src/assets"), ("src/assets/Bravura.otf", "src/assets"), ("src/assets/Bravura-OFL.txt", "src/assets"), ("src/assets/drums/*.wav", "src/assets/drums"), ("src/features/leads/*.py", "src/features/leads"), ("THIRD_PARTY_NOTICES.md", ".")]
 
+# Not librosa's compiled leftovers (__pycache__/*.nbc, *.nbi): they name the folders of the computer they were made on
+# (owner, 30 Dec 2026: nothing published may show private details), and the built app doesn't use them.
+datas = [(source, folder) for source, folder in datas if "__pycache__" not in str(source) and not str(source).endswith((".nbc", ".nbi"))]
+
 # The day it was built, written by the builds. Nothing stops working after it (the two-week stop is gone).
 if Path("src/build_date.txt").exists():
     datas.append(("src/build_date.txt", "src"))

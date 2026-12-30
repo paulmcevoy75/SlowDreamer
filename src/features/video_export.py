@@ -70,7 +70,8 @@ def _probe_duration(ffmpeg, path):
 
 
 def export_selection(input_path: str, output_path: str, start: float, end: float, loops: int = 1,
-                     is_video: bool = True, speed: float = 1.0, semitones: float = 0.0, crop=None, mixed_audio=None):
+                     is_video: bool = True, speed: float = 1.0, semitones: float = 0.0, crop=None, mixed_audio=None,
+                     sound_ready=False):
     """Export ``start``..``end`` repeated ``loops`` times.
 
     Optionally at a new speed/pitch, and with a video zoom given as a
@@ -81,7 +82,8 @@ def export_selection(input_path: str, output_path: str, start: float, end: float
     once, as one continuous piece.
 
     ``mixed_audio``: a WAV of just ``start``..``end`` to use for the sound instead of the source's own (the mixer's
-    sound, owner 9 Dec 2026); a video keeps its own picture.
+    sound, owner 9 Dec 2026); a video keeps its own picture. ``sound_ready``: that WAV is already at the new speed and
+    pitch (the click is added after them), so only the picture still changes speed.
     """
     if start < 0 or end <= start:
         raise ValueError("Export times must be non-negative and end must follow start.")
@@ -98,11 +100,11 @@ def export_selection(input_path: str, output_path: str, start: float, end: float
     # -ss/-t before -i limit what is read; filters may then change the length.
     sound_in, sound_map, picture_map = [], [], []
     if mixed_audio and not is_video:
-        input_path, start, end = mixed_audio, 0.0, end - start
+        input_path, start, end = mixed_audio, 0.0, _probe_duration(ffmpeg, mixed_audio) if sound_ready else end - start
     elif mixed_audio:
         sound_in, sound_map, picture_map = ["-i", mixed_audio], ["-map", "1:a:0"], ["-map", "0:v:0"]
     source = [ffmpeg, "-y", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{end - start:.3f}", "-i", input_path]
-    audio = audio_filter(ffmpeg, speed, semitones)
+    audio = None if sound_ready else audio_filter(ffmpeg, speed, semitones)
     audio_args = ["-af", audio] if audio else []
     video = video_filter(speed, crop)
     video_args = ["-vf", video] if video else []

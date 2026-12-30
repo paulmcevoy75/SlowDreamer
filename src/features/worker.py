@@ -541,6 +541,8 @@ def run_task(kind, args, report=None):
 
 def worker_loop(tasks, results, warm=True):
     """Runs in a worker process: one task at a time, in the order the app chooses."""
+    from src.core import end_with_parent
+    end_with_parent.helper()
     prepare_process()
     if warm:
         try:

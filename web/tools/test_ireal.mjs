@@ -13,8 +13,8 @@ import * as chords from "../js/chords.js";
 setTimeout(() => { console.log("TIMED OUT"); process.exit(3); }, 300000).unref();
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..", "..");
-const python = process.argv[2] || "C:/Users/paulm/AppData/Local/SDBuild/env/Scripts/python.exe";
-const samples = process.argv[3] || "C:/Users/paulm/AppData/Local/SDBuild/sdtest";
+const python = process.argv[2] || path.join(process.env.LOCALAPPDATA || "", "SDBuild/env/Scripts/python.exe");
+const samples = process.argv[3] || path.join(process.env.LOCALAPPDATA || "", "SDBuild/sdtest");
 
 let fails = 0;
 function ok(condition, text) {

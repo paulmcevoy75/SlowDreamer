@@ -1471,8 +1471,14 @@ function exportDialog(kind, looped) {
   if (!state.mono) return toast("Open a song or video first.");
   let from, to, what;
   if (kind === "selection") {
-    if (!state.loop) return toast("Drag across the waveform to select a part first.");
+    // Nothing selected: offer everything that plays, as on the desktop (owner, 30 Dec 2026)
+    if (!state.loop) {
+      if (confirm(`Nothing is selected. Export ${state.trim ? "the trimmed part" : "the whole track"}?`)) exportDialog("trim", looped);
+      return;
+    }
     [from, to] = state.loop; what = "selection";
+  } else if (kind === "whole") {
+    [from, to] = [0, state.duration]; what = "full";
   } else {
     [from, to] = state.trim || [0, state.duration]; what = state.trim ? "trimmed" : "full";
   }
@@ -1527,6 +1533,7 @@ $("export-go").onclick = () => {
   worker.postMessage({ tracks, gains, rate: SAMPLE_RATE, from: job.from, to: job.to, loops,
     speed: current ? state.speed : 1, semitones: current ? state.semitones + state.cents / 100 : 0 });
 };
+$("export-whole").onclick = () => exportDialog("whole", false);
 $("export-sel").onclick = () => exportDialog("selection", false);
 $("export-sel-loop").onclick = () => exportDialog("selection", true);
 $("export-trim").onclick = () => exportDialog("trim", false);

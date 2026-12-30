@@ -1,7 +1,8 @@
 #!/bin/sh
 # Copy the web version into the guitar website (paulmcevoyguitars.com/apps/slowdreamer/).
 # Then commit and push the website repository; Netlify publishes it in a minute or two.
-SITE="${1:-/c/Users/paulm/OneDrive/Documents/GitHub/guitarwebsite}"
+SITE="${1:-$GUITAR_SITE}"
+[ -d "$SITE" ] || { echo "Say where the website folder is: publish_to_site.sh <folder>, or set GUITAR_SITE"; exit 1; }
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$SITE/apps/slowdreamer"
 rm -rf "$DEST" && mkdir -p "$DEST"

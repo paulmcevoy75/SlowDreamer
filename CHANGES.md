@@ -2,6 +2,13 @@
 
 Newest first. This file goes in every zip shared with testers.
 
+## 2.10.93 (30 December 2026)
+- **Export the whole track without selecting anything.** File > Export > Whole track is new, and "Selection" with nothing selected now asks "Export the whole track?" (or the trimmed part, if the track is trimmed).
+- **The exported file is what you hear.** Besides the mixer's levels, mutes and solos, it now has the synth when it's playing, the Original turned down or off, and the click when it's on (untick "Include the click" to leave it out).
+- Exporting a long track with the mixer's sound uses much less memory.
+- If SlowDreamer crashes or is force-closed, its background helpers now close too. Before, they could stay on and use 1 GB or more each.
+- **A note when there's a newer version.** SlowDreamer asks GitHub once a day and shows a small card in a quiet moment, never over music. It only opens the download page. Settings > Behaviors turns it off.
+
 ## 2.10.92 (27 December 2026)
 - **Support SlowDreamer** (Help menu): SlowDreamer is free, and you can leave a tip through PayPal in your browser. After a few days of use, a small card in the corner may mention it once something has finished, such as an export; never while music plays. "Maybe later" waits about two months, and "Don't ask again" stops it for good.
 - Android 0.8.3 (not released yet): it no longer stops working two weeks after it was made. Windows and Mac have had no such stop since 2.10.88.

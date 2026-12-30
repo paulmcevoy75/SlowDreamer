@@ -101,6 +101,7 @@ export const TEXTS = {
 "Close Window": "Closes this window. The last window stays open, empty.",
 "Save": "Saves now (projects also save by themselves).",
 "Export ▸": "Saves the sound as a file, at the current speed and pitch if you choose.",
+"Whole track…": "Saves the whole track as it sounds now, with nothing selected.",
 "Selection…": "Saves the looped part as a sound file.",
 "Selection, looped…": "Saves the looped part repeated, with no gaps, as many times as you like.",
 "Trimmed part…": "Saves the trimmed part as a sound file.",

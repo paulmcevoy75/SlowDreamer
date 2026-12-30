@@ -24,7 +24,7 @@ from src.core.media_cache import extract_cover, probe_media
 from src.features.tempo_scale import scale_result
 from src.ui.beat_tools import BeatSettingsDialog, DownbeatClicksDialog, DownbeatTapDialog, TapDialog
 from src.ui.drums_panel import DrumsPanel
-from src.ui.mixer_panel import ORIGINAL, MixerPanel, choose_instrument
+from src.ui.mixer_panel import ORIGINAL, SCORE, MixerPanel, choose_instrument
 from src.features.worker import NOTE_CHUNK_SECONDS as NOTE_SECONDS, PIECE_SECONDS
 from src.features.instruments import horns_without_voice, parts_from_list, wants_six_parts as _lists_guitar_or_piano
 
@@ -495,15 +495,29 @@ class MainWindow(QMainWindow):
         if self not in self.app.windows or time.monotonic() > self._tip_until or not self.app.tips.due():
             self._tip_until = 0
             return
-        busy = (any(window.engine.playing for window in self.app.windows) or not self.isActiveWindow()
-                or QApplication.activeModalWidget() is not None or QApplication.activePopupWidget() is not None
-                or self._beside is not None or getattr(self, "_trainer_top", None) is not None)
-        if busy:
+        if not self._quiet():
             QTimer.singleShot(self.TIP_WAIT_MS, self._try_tip)
             return
         self._tip_until = 0
         self.app.tips.later()  # left unanswered, it counts as Maybe later
         self._show_tip_card()
+
+    def _quiet(self):
+        """Nothing playing, no question or other window open, no card showing, and this window in use."""
+        return not (any(window.engine.playing for window in self.app.windows) or not self.isActiveWindow()
+                    or QApplication.activeModalWidget() is not None or QApplication.activePopupWidget() is not None
+                    or self._beside is not None or getattr(self, "_trainer_top", None) is not None
+                    or self._tip_card is not None)
+
+    def show_update(self, version):
+        """The app found a newer version (core/updates.py). False when this isn't a quiet moment, or a tip is waiting."""
+        if self._tip_until or not self._quiet():
+            return False
+        from src.ui.update_card import UpdateCard
+        self._tip_card = UpdateCard(self, version)
+        self._tip_card.show()
+        self._tip_card.raise_()
+        return True
 
     def _show_tip_card(self, asked=False):
         from src.ui.tip_card import TipCard
@@ -916,6 +930,8 @@ class MainWindow(QMainWindow):
         file_menu.addSeparator()
         file_menu.addAction(self._action("&Save", self._save, QKeySequence.StandardKey.Save))
         export_menu = file_menu.addMenu("&Export")
+        export_menu.addAction(self._action("Whole track…", lambda: self._export("whole", False)))
+        export_menu.addSeparator()
         export_menu.addAction(self._action("Selection…", lambda: self._export("selection", False)))
         export_menu.addAction(self._action("Selection, looped…", lambda: self._export("selection", True)))
         export_menu.addSeparator()
@@ -5713,11 +5729,18 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Export", "Open a song or video first.")
             return
         track = self.project
-        if kind == "selection":
-            if track.loop_start is None:
-                QMessageBox.information(self, "Export", "Drag across the waveform to select a part first.")
+        if kind == "selection" and track.loop_start is None:
+            # Nothing selected: offer everything that plays (owner, 30 Dec 2026: "ask 'export the whole track'").
+            everything = "the trimmed part" if self._is_trimmed() else "the whole track"
+            if QMessageBox.question(self, "Export", f"Nothing is selected. Export {everything}?",
+                                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                    QMessageBox.StandardButton.Yes) != QMessageBox.StandardButton.Yes:
                 return
+            kind = "trim"
+        if kind == "selection":
             start, end, what = track.loop_start, track.loop_end, "selection"
+        elif kind == "whole":
+            start, end, what = 0.0, self.engine.duration_seconds, "full"
         else:
             start = track.trim_start
             end = track.trim_end if track.trim_end is not None else self.engine.duration_seconds
@@ -5766,10 +5789,15 @@ class MainWindow(QMainWindow):
         form_row.addStretch()
         layout.addLayout(form_row)
         # The mixer's sound (owner, 9 Dec 2026: the backing track, with the leads kept where chosen), while parts play.
-        mixed = QCheckBox("Use the mixer's sound (the parts as you hear them, the original where kept)")
+        mixed = QCheckBox("Use the mixer's sound (what you hear now: its parts, levels and synth)")
         mixed.setChecked(True)
         if self._mix_for_export() is not None:
             layout.addWidget(mixed)
+        clicks = self.engine.click_times()  # the mixer's Click, while it's on (owner, 30 Dec 2026: what's playing is exported)
+        with_click = QCheckBox("Include the click")
+        with_click.setChecked(clicks is not None)
+        if clicks is not None:
+            layout.addWidget(with_click)
         crop = self.video.view.normalized_crop if track.media_type == "video" else None
         keep_zoom = QCheckBox("Keep the video zoom")
         keep_zoom.setChecked(True)
@@ -5806,6 +5834,7 @@ class MainWindow(QMainWindow):
         self._activity("export", "Exporting…")
         source = track.media_path
         mix = self._mix_for_export() if mixed.isChecked() else None
+        clicks = clicks if with_click.isChecked() else None
 
         def done(result):
             self._activity("export")
@@ -5816,27 +5845,40 @@ class MainWindow(QMainWindow):
                 self._good_moment()
 
         def work():
-            if mix is None:
+            if mix is None and clicks is None:
                 return export_selection(source, out, start, end, loops=loops, is_video=is_video, speed=speed,
                                         semitones=semitones, crop=crop)
+            from src.core.audio_engine import click_high, click_low
             from src.features import mix_render
             with tempfile.TemporaryDirectory(prefix="slowdreamer-mix-") as folder:
-                wav = os.path.join(folder, "mix.wav")
-                mix_render.render(wav, mix["parts"], source, start, end, mix["gains"], ORIGINAL, mix["kept"], mix["ffmpeg"])
+                wav = os.path.join(folder, "mix.wav") if mix else None
+                if mix:
+                    mix_render.render(wav, mix["parts"], source, start, end, mix["gains"], ORIGINAL, mix["kept"],
+                                      mix["ffmpeg"], score=mix["score"])
+                if clicks:
+                    plain, clicked = os.path.join(folder, "plain.wav"), os.path.join(folder, "clicked.wav")
+                    export_selection(source, plain, start, end, is_video=False, speed=speed, semitones=semitones, mixed_audio=wav)
+                    mix_render.add_clicks(plain, clicked, *clicks, start, speed, click_high, click_low)
+                    wav = clicked
                 return export_selection(source, out, start, end, loops=loops, is_video=is_video, speed=speed,
-                                        semitones=semitones, crop=crop, mixed_audio=wav)
+                                        semitones=semitones, crop=crop, mixed_audio=wav, sound_ready=bool(clicks))
         run_in_background(self.relay, work, done)
 
     def _mix_for_export(self):
         """What Export needs to make the mixer's sound, or None while the recording plays as it is (not split, or
-        every part as split with nothing kept)."""
-        stems = self._showing_stems if self.engine.playing_stems else None
-        if not stems or (self.mixer_panel.plays_original() and not self.project.kept_original):
+        every part as split with nothing kept, the Original full up and no synth)."""
+        if not self.engine.playing_stems:
+            return None
+        stems = self._showing_stems or []
+        gains = self.mixer_panel.gains()
+        score = self.engine.score_sound() if gains.get(SCORE, 0.0) > 0.0 else None
+        if (self.mixer_panel.plays_original() and gains.get(ORIGINAL) == 1.0 and score is None
+                and not self.project.kept_original):
             return None
         from src.core.system import find_ffmpeg
         folded = {} if getattr(self, "_kept_leads", False) else self._folded_parts(stems)
         parts = [(folded.get(stem[0], stem[0]), stem[1]) for stem in stems]
-        return {"parts": parts, "gains": self.mixer_panel.gains(), "kept": list(self.project.kept_original or []),
+        return {"parts": parts, "gains": gains, "score": score, "kept": list(self.project.kept_original or []),
                 "ffmpeg": find_ffmpeg()}
 
     # ----- analysis ---------------------------------------------------------

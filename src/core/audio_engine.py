@@ -222,6 +222,14 @@ def _click_sound(frequency, sample_rate=44100, length=0.065):
     return sound.astype(np.float32)
 
 
+def click_low(sample_rate):
+    return _click_sound(1000.0, sample_rate)
+
+
+def click_high(sample_rate):
+    return _click_sound(1800.0, sample_rate)
+
+
 class _MemoryStatus(ctypes.Structure):
     _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
                 ("available", ctypes.c_ulonglong), ("page_total", ctypes.c_ulonglong),
@@ -305,8 +313,8 @@ class AudioEngine:
         # _click_high is the accented click (beat 1), _click_low the others. Swapped (owner, 19 Nov: the plain beats
         # sounded accented): beat 1 is now the lower 1000 Hz click, the others the higher 1800 Hz.
         # Swapped back (owner, 22 Nov): beat 1 is the higher click, 1800 Hz, the others 1000 Hz.
-        self._click_low = _click_sound(1000.0)
-        self._click_high = _click_sound(1800.0)
+        self._click_low = click_low(44100)
+        self._click_high = click_high(44100)
         self._duration = 0.0
         self._vocoder = PhaseVocoder()
         self._buffer = np.zeros(0, dtype=np.float32)
@@ -437,6 +445,11 @@ class AudioEngine:
             self._mix.gains = gains
         self._settle_in_memory()
 
+    def score_sound(self):
+        """The synth's sound while it's in the mix (mono, the length of the track), or None."""
+        mix = self._mix
+        return mix.stems.get(self.SCORE) if mix is not None else None
+
     def set_stem_gains(self, gains):
         mix = self._mix
         if mix is not None:
@@ -460,6 +473,11 @@ class AudioEngine:
                 downbeat[marked] = True
                 self._clicks = (times, downbeat)
             self._click_tail = np.zeros(0, dtype=np.float32)
+
+    def click_times(self):
+        """The click as it plays now, for Export: (beat times in seconds, which start a bar), or None while it's off."""
+        clicks = self._clicks
+        return None if clicks is None else (clicks[0] / self.sample_rate, clicks[1].copy())
 
     def _add_clicks(self, out, count, start_sample):
         tail = self._click_tail

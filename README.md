@@ -68,7 +68,7 @@ Your loops, markers and notes are saved as you go.
 
 **Is it really free?** Yes, for good. It's open source, so anyone can also read, change and share the code.
 
-**Does my music get uploaded?** No. Playing, finding notes and splitting all happen on your computer. The one exception is optional: if you connect the AI helper with your own key, it contacts the AI company you chose.
+**Does my music get uploaded?** No. Playing, finding notes and splitting all happen on your computer. The one exception is optional: if you connect the AI helper with your own key, it contacts the AI company you chose. The Windows and Mac apps also ask GitHub once a day whether there's a newer version, without sending anything about you (Settings → Behaviors turns that off).
 
 **Is there a phone app?** Not yet. An Android version is being worked on.
 
